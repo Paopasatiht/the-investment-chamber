@@ -22,3 +22,4 @@ models/
 runs/
 traces/
 outputs/
+.venv-*/

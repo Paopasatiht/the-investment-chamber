@@ -69,3 +69,39 @@ uv run ruff format --check .
 - NVIDIA [Q2](https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/) และ [Q3](https://nvidianews.nvidia.com/_gallery/download_pdf/691e34d93d633290a88deeef/)
 - ค่าคาดการณ์ EPS ก่อนประกาศจาก StockStory มี URL และวันที่ใน data ของแต่ละงวด
 - หน่วยเป็นล้านดอลลาร์สหรัฐ ยกเว้น EPS เป็นดอลลาร์ต่อหุ้น และอัตราเป็นเปอร์เซ็นต์ ตัวเลข Data Center ปัดเศษตามรายงาน
+
+## 04.2 · ทดสอบ Qwen4 บน Mac ที่ใช้ Apple Silicon
+
+ขั้นตอนนี้แยกจากเว็บจำลอง ต้องใช้ Metal และพื้นที่เก็บไฟล์โมเดลประมาณ 25.2 GB ขนาดไฟล์ไม่รวมหน่วยความจำที่ใช้รัน
+ใช้ [SolsticeAI/Qwen4-35B-A3B-MLX-3bit](https://huggingface.co/SolsticeAI/Qwen4-35B-A3B-MLX-3bit) รุ่น multimodal ผ่าน mlx-vlm
+ไฟล์ scripts/model.json ระบุ revision และรายชื่อไฟล์ข้อมูลที่ดาวน์โหลด น้ำหนักโมเดลอยู่ใน models/ และไม่ถูกส่งเข้า Git
+
+ติดตั้งครั้งแรกหลัง uv sync --locked แล้วเท่านั้น
+
+```bash
+uv venv --python 3.13 .venv-mlx
+uv pip install --python .venv-mlx/bin/python -r scripts/requirements-mlx.txt
+.venv-mlx/bin/python scripts/prepare_model.py --download --verify
+```
+
+เมื่อไฟล์ครบ เปิด Terminal ในโฟลเดอร์โปรเจกต์บน Mac แล้วรัน
+
+```bash
+zsh Start-Qwen.command
+```
+
+สคริปต์ตรวจไฟล์และ Metal เปิด MLX เฉพาะ 127.0.0.1 พอร์ต 8080 จากโมเดลในเครื่อง และจำกัดการสร้างคำตอบครั้งละหนึ่งคำขอ
+ถ้าพอร์ตถูกใช้อยู่ ให้ปิดเซิร์ฟเวอร์ที่เปิดไว้ก่อนเริ่ม หยุดด้วย Ctrl+C
+ถ้าเจอ No Metal device available ให้ตรวจว่ากำลังรันบน macOS ที่เข้าถึง GPU ได้
+กรณีหน่วยความจำตึงให้หยุดเซิร์ฟเวอร์ก่อนลองใหม่ ตรวจ Memory Pressure ใน Activity Monitor
+
+ผลล่าสุดอยู่ที่ runs/probe.json บนเครื่องเท่านั้น มีผลตรวจตัวอักษรไทย, JSON เทียบ EPS จาก Q2 ด้วย Pydantic และการเรียกเครื่องมือคำนวณจริงแล้วนำผลกลับไปตอบ
+การตรวจตัวอักษรไทยไม่ได้ประเมินคุณภาพภาษา อ่านคำตอบในรายงานด้วย
+seconds วัดเวลาต่อคำขอ ส่วน tokens_per_second และ mlx_peak_gb มาจาก timings ของเซิร์ฟเวอร์เมื่อมีข้อมูล ค่าหลังเป็นหน่วยความจำ MLX ไม่ใช่ RAM รวมทั้งเครื่อง
+หากต้องการทดสอบซ้ำขณะเปิดเซิร์ฟเวอร์ ใช้คำสั่งนี้ใน Terminal อีกหน้าต่าง
+
+```bash
+.venv/bin/python -m investment_chamber.local_probe --model "$PWD/models/Qwen4-35B-A3B-MLX-3bit"
+```
+
+pytest ใช้เซิร์ฟเวอร์จำลองในเครื่อง จึงต้องเปิดโมเดลจริงเพื่อวัดประสิทธิภาพโดยเฉพาะ

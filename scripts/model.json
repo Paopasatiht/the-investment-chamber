@@ -1,0 +1,86 @@
+{
+  "repo": "SolsticeAI/Qwen4-35B-A3B-MLX-3bit",
+  "revision": "35df35cfad157d47bb020a8c65832b3b968dca81",
+  "files": {
+    "chat_template.jinja": {
+      "size": 11670,
+      "sha256": null
+    },
+    "config.json": {
+      "size": 75702,
+      "sha256": null
+    },
+    "configuration.json": {
+      "size": 29,
+      "sha256": null
+    },
+    "generation_config.json": {
+      "size": 201,
+      "sha256": null
+    },
+    "model-00001-of-00005.safetensors": {
+      "size": 5357644920,
+      "sha256": "0b35cc1c6c0d04523ab4db0f0f5910194c37d3c30fc805f787ecf3a6089b88ff"
+    },
+    "model-00002-of-00005.safetensors": {
+      "size": 5320155442,
+      "sha256": "af371e5d9a3c63d236dbc75b8b06c4e395d53192f96598cddc7793f9a0e7fff1"
+    },
+    "model-00003-of-00005.safetensors": {
+      "size": 5363101229,
+      "sha256": "f0451f6484470a2b0d58f86c6e35ac920973b5c6994fa4d8e5cac2b07d3b86f9"
+    },
+    "model-00004-of-00005.safetensors": {
+      "size": 5345045741,
+      "sha256": "27b54a616e972972443f46676b1359df5f8787ef662d2bd24cd1eb9f042b130c"
+    },
+    "model-00005-of-00005.safetensors": {
+      "size": 3812647725,
+      "sha256": "a8ed7cf00456a0f053a5ab57f83311c1b1b2f99a9d94b1a8856377425e595871"
+    },
+    "model.safetensors.index.json": {
+      "size": 364925,
+      "sha256": null
+    },
+    "preprocessor_config.json": {
+      "size": 476,
+      "sha256": null
+    },
+    "processor_config.json": {
+      "size": 989,
+      "sha256": null
+    },
+    "tiktoken.model": {
+      "size": 4827458,
+      "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+    },
+    "tokenizer-compat/chat_template.jinja": {
+      "size": 11897,
+      "sha256": null
+    },
+    "tokenizer-compat/merges.txt": {
+      "size": 3600846,
+      "sha256": null
+    },
+    "tokenizer-compat/tokenizer.json": {
+      "size": 13305274,
+      "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"
+    },
+    "tokenizer-compat/tokenizer_config.json": {
+      "size": 8645,
+      "sha256": null
+    },
+    "tokenizer-compat/vocab.json": {
+      "size": 6970804,
+      "sha256": null
+    },
+    "tokenizer_config.json": {
+      "size": 7685,
+      "sha256": null
+    },
+    "video_preprocessor_config.json": {
+      "size": 471,
+      "sha256": null
+    }
+  }
+}
