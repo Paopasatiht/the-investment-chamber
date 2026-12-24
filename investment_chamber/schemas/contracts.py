@@ -1,0 +1,144 @@
+"""Typed messages for one NVIDIA meeting. Routing belongs to the host."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Text = Annotated[str, Field(min_length=1)]
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Fact(Message):
+    value: float | str
+    ref: Text
+
+
+class Context(Message):
+    meeting_id: Text
+    quarter: Literal["Q2", "Q3"]
+    question: Text
+    previous_review_question: str
+
+    @model_validator(mode="after")
+    def check_round(self):
+        if self.quarter == "Q2" and self.previous_review_question:
+            raise ValueError("No prior feedback for the first meeting")
+        return self
+
+
+class Brief(Message):
+    context: Context
+    task: Text
+    facts: dict[str, Fact]
+
+
+class Finding(Message):
+    claim: Text
+    evidence: list[Text] = Field(min_length=1)
+    limitation: Text
+
+
+class ChairIn(Message):
+    context: Context
+
+
+class Agenda(Message):
+    manager_task: Text
+    risk_task: Text
+
+
+class ManagerIn(Brief):
+    pass
+
+
+class Assignments(Message):
+    macro: Text
+    quant: Text
+    equity: Text
+
+
+class MacroIn(Brief):
+    pass
+
+
+class MacroOut(Finding):
+    industry_driver: Text
+
+
+class QuantIn(Brief):
+    mode: Literal["baseline", "check_h20"]
+
+
+class QuantOut(Finding):
+    eps_beat_usd: float
+    eps_surprise_pct: float
+    revenue_yoy_pct: float
+    ex_h20_vs_estimate_pct: float | None
+
+
+class EquityIn(Brief):
+    pass
+
+
+class EquityOut(Finding):
+    thesis: Text
+
+
+class SynthesisIn(Message):
+    context: Context
+    macro: MacroOut
+    quant: QuantOut
+    equity: EquityOut
+
+
+class ManagerOut(Finding):
+    open_question: Text
+
+
+class RiskIn(Brief):
+    proposal: ManagerOut
+
+
+class RiskOut(Finding):
+    stance: Literal["agree", "challenge", "need_data"]
+    question: Text | None
+
+    @model_validator(mode="after")
+    def check_question(self):
+        if (self.stance == "agree") != (self.question is None):
+            raise ValueError("Only agreement skips follow-up")
+        return self
+
+
+class ReplyIn(Message):
+    context: Context
+    original: EquityOut
+    risk: RiskOut
+    check: QuantOut | None
+
+
+class EquityReply(Finding):
+    action: Literal["maintain", "revise", "defer"]
+
+
+class DecisionIn(Message):
+    context: Context
+    proposal: ManagerOut
+    risk: RiskOut
+    quant: QuantOut
+    reply: EquityReply | None
+    cited_facts: dict[str, Fact]
+
+    @model_validator(mode="after")
+    def check_reply(self):
+        if self.risk.stance != "agree" and not self.reply:
+            raise ValueError("Unanswered risk question")
+        return self
+
+
+class ChairOut(Finding):
+    verdict: Literal["supported", "partly_supported", "insufficient_evidence"]
+    unresolved: list[Text]
