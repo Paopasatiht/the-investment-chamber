@@ -147,6 +147,10 @@ def group_room():
             archive.remember(state.agenda_no, log)
         st.rerun()
     show_group(log, folder.name)
+    if not (folder / "forecast.db").exists():
+        st.info(
+            "IC Chair · อยากให้ทีมคาดอัตรากำไรขั้นต้น non-GAAP ไตรมาสหน้าด้วยไหมครับ? เลือกสร้างคำคาดในแท็บวาระการประชุมได้เลย"
+        )
     st.caption(f"ประชุมครบ {len(log)} ข้อความ · เลือกดูบทพูดหรือ JSON ในแต่ละคิว · การย้อนดูไม่เรียกโมเดลซ้ำ")
     return log, folder
 

@@ -1,5 +1,6 @@
 """Numbered agendas and immutable local snapshots. Reading never calls a model."""
 
+import asyncio
 import json
 import sqlite3
 import time
@@ -14,6 +15,8 @@ from investment_chamber.agents import ROLES
 from investment_chamber.room import payload, show_group
 from investment_chamber.schemas.contracts import ChairOut
 from investment_chamber.workflows.equity_review import compare, load_memo
+from investment_chamber.workflows.followup import destination
+from investment_chamber.workflows.followup import forecast as make_forecast
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
 
@@ -95,6 +98,14 @@ def snapshot(row):
     if row["error"] or not log or log[-1]["output_type"] != "ChairOut":
         return None
     forecast = next((e["research"]["report"]["forecast"] for e in log if "research" in e), None)
+    if forecast is None and row["meeting_id"]:
+        try:
+            path = destination(row["meeting_id"])
+            if path.is_file():
+                with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                    forecast = load_memo(db).report.forecast.model_dump()
+        except (OSError, sqlite3.Error, ValueError):
+            pass
     return log, log[-1]["output"], forecast
 
 
@@ -141,16 +152,30 @@ def summary(row, label):
             sign = ">" if forecast["rule"] == "gt" else "≤"
             st.text(f"อัตรากำไรขั้นต้น non-GAAP {sign} {forecast['threshold']}%")
             st.caption(forecast["assumption"])
+            if not any("research" in e for e in log):
+                st.caption("Equity Analyst · ล็อกเพิ่มหลังประชุมจากข้อมูล Q2 ในแบบฝึกย้อนหลัง")
             check_homework(row, forecast)
         else:
             st.caption("รอบนี้ไม่มีคำคาดที่ล็อกไว้")
+            if st.button("ให้ Equity คาดและล็อกอัตรากำไร Q3", key=f"predict_{row['number']}"):
+                try:
+                    with st.spinner("กำลังให้ Qwen4 ประเมินจากข้อมูล Q2"):
+                        asyncio.run(make_forecast(log))
+                except FileExistsError:
+                    st.info("มีคำคาดบันทึกไว้แล้ว")
+                except Exception as exc:  # noqa: BLE001
+                    st.error(f"ยังล็อกคำคาดไม่ได้ ({type(exc).__name__}) ตรวจ MLX และลองใหม่")
+                else:
+                    st.rerun(scope="fragment")
         st.text("ติดตาม · " + " / ".join(vote["unresolved"]))
 
 
 @st.fragment
 def show_archive():
     st.subheader("วาระการประชุม")
-    st.caption("NVIDIA · Q2 FY2026   /   เวลาไทย   /   อ่านบันทึกในเครื่องโดยไม่เรียก Qwen4")
+    st.caption(
+        "NVIDIA · Q2 FY2026   /   เวลาไทย   /   การย้อนดูไม่เรียกโมเดล · กดสร้างคำคาดจึงเรียก Qwen4"
+    )
     rows = entries()
     if not rows:
         st.info("เมื่อยืนยันโจทย์ครั้งแรก ระบบจะบันทึกวาระที่นี่")

@@ -153,3 +153,16 @@ def test_live_failure_never_uses_script(monkeypatch):
         live.live_turn(display, records["EquityOut"])
         assert not display["claim"] and "private" not in display["error"]
     assert mock.await_count == 2
+
+
+def test_opt_in_forecast_saved_once(tmp_path, monkeypatch):
+    from investment_chamber.workflows.followup import destination, save_once
+
+    monkeypatch.chdir(tmp_path)
+    path = destination("NVDA-Q2-" + "a" * 32)
+    memo = meeting()
+    save_once(path, memo, "offline")
+    with pytest.raises(FileExistsError):
+        save_once(path, meeting("pressure"), "offline")
+    with sqlite3.connect(path) as db:
+        assert review.load_memo(db) == memo
