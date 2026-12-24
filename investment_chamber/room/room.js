@@ -14,15 +14,21 @@ const paths = {
 function icon(k) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'
 }
-export default function mount({parentElement,data}) {
+export default function mount({parentElement,data,setTriggerValue}) {
   const root=parentElement.querySelector('.chamber')
   const {turns,roles,duties}=data
   const n=turns.length
   const $=s=>root.querySelector(s)
   let i=Number(root.dataset.at||0)%n, timer=null
+  const fresh=data.focus && data.focus.id!==root.dataset.done
+  if(fresh){
+    i=data.focus.index
+    root.dataset.done=data.focus.id
+    delete root.dataset.pending
+  }
   root.innerHTML=`
     <header><div class="logo">${icon('logo')}</div><div><b>The Investment Chamber</b>
-      <small>NVIDIA &nbsp; / &nbsp; Q2 FY2026</small></div><span class="tag">บทจำลอง · 6 Agents</span></header>
+      <small>NVIDIA &nbsp; / &nbsp; Q2 FY2026</small></div><span class="tag">${data.live?'Equity · Qwen4 บนเครื่อง':'บทจำลอง · 6 Agents'}</span></header>
     <div class="workspace">
     <section class="map">
       <div class="sectionhead"><strong>A3</strong><h2>โครงสร้างทีม</h2><small>Hierarchical</small></div>
@@ -39,7 +45,7 @@ export default function mount({parentElement,data}) {
       <div class="sectionhead"><strong>B3</strong><h2>ห้องประชุม</h2><small>Debate</small></div>
       <div class="detail" aria-live="polite" aria-atomic="true">
         <div class="who"><div class="symbol"></div><div><b></b><small></small></div></div>
-        <p></p><dl></dl>
+        <div class="source"></div><div class="views"></div><div class="body"><p></p><dl></dl><div class="extra"></div></div>
       </div>
       <div class="upnext"></div>
     </section>
@@ -74,8 +80,56 @@ export default function mount({parentElement,data}) {
     $('.track').append(b)
     steps.push(b)
   })
-  function stop(){clearInterval(timer);timer=null}
+  function stop(){clearTimeout(timer);timer=null}
   function go(j){stop();i=Math.max(0,Math.min(n-1,j));paint()}
+  function ask(){
+    if(root.dataset.pending)return
+    const auto=Boolean(timer)
+    stop()
+    root.dataset.pending="yes"
+    root.querySelectorAll('button').forEach(b=>b.disabled=true)
+    $('.source').textContent="Qwen4 · กำลังอ่านงบและตรวจคำตอบ…"
+    $('.detail p').textContent=i===4?"วิเคราะห์รายได้และกำไรต่อหุ้น":"กำลังตรวจผล H20 และประเมินอัตรากำไรไตรมาสหน้า"
+    $('.extra').replaceChildren()
+    $('.play').textContent="รอผลวิเคราะห์"
+    setTriggerValue("request",{index:i,auto,id:Date.now().toString(36)})
+  }
+  function views(t) {
+    const bar=$('.views')
+    bar.replaceChildren()
+    $('.detail p').hidden=false
+    $('dl').hidden=false
+    if(!t.details)return
+    const speech=t.speech||[t.claim,...t.notes.map(pair=>pair[1])].join('\n\n')
+    for(const [label,text] of [['สรุป',null],['บทพูด',speech],['JSON และหลักฐาน',JSON.stringify(t.details,null,2)]]){
+      const button=document.createElement('button')
+      button.textContent=label
+      button.setAttribute('aria-pressed',String(!text))
+      button.onclick=()=>{
+        stop()
+        $('.play').innerHTML=icon('play')+'เล่นอัตโนมัติ'
+        for(const item of bar.children)item.setAttribute('aria-pressed',String(item===button))
+        $('.detail p').hidden=Boolean(text)
+        $('dl').hidden=Boolean(text)
+        $('.extra').replaceChildren()
+        if(text){
+          const pre=document.createElement('pre')
+          pre.textContent=text
+          $('.extra').append(pre)
+        }
+        $('.body').scrollTop=0
+      }
+      bar.append(button)
+    }
+  }
+  function start(){
+    stop()
+    timer=setTimeout(()=>{
+      if(i<n-1)i++
+      if(i===n-1)stop()
+      paint()
+    },turns[i].live?22000:8000)
+  }
   function paint(){
     root.dataset.at=i
     const t=turns[i]
@@ -85,6 +139,23 @@ export default function mount({parentElement,data}) {
     $('.who b').textContent=roles[t.role]
     $('.who small').textContent=t.title
     $('.detail p').textContent=t.claim
+    $('.body').scrollTop=0
+    $('.extra').replaceChildren()
+    $('.source').textContent=t.model?'Qwen4 · ผ่านการตรวจ 3 ชั้น · '+t.seconds+' วินาที':t.live?'Qwen4 บนเครื่อง':'บทจำลอง'
+    if(t.error){
+      stop()
+      $('.detail p').textContent=t.error
+      const retry=document.createElement('button')
+      retry.textContent='ลองเรียก Qwen4 อีกครั้ง'
+      retry.onclick=ask
+      $('.extra').append(retry)
+      if(t.attempts.length){
+        const error=document.createElement('pre')
+        error.textContent=JSON.stringify(t.attempts,null,2)
+        $('.extra').append(error)
+      }
+    }
+    views(t)
     $('dl').replaceChildren()
     for(const [label,value] of t.notes){
       const dt=document.createElement('dt'), dd=document.createElement('dd')
@@ -96,16 +167,25 @@ export default function mount({parentElement,data}) {
     $('.next').disabled=i===n-1
     $('.play').innerHTML=timer?icon('pause')+'หยุดชั่วคราว':i===n-1?icon('reset')+'เริ่มใหม่':icon('play')+'เล่นอัตโนมัติ'
     $('output').textContent=String(i+1).padStart(2,'0')+' / '+n
+    $('.body').classList.toggle('research',Boolean(t.details))
+    if(t.live && !t.details && !t.error){
+      if(!root.dataset.pending)ask()
+      else {
+        root.querySelectorAll('button').forEach(b=>b.disabled=true)
+        $('.source').textContent="Qwen4 · กำลังอ่านงบและตรวจคำตอบ…"
+      }
+    } else if(timer)start()
   }
   $('.prev').onclick=()=>go(i-1)
   $('.next').onclick=()=>go(i+1)
   $('.play').onclick=()=>{
     if(timer){stop()} else {
       if(i===n-1)i=0
-      timer=setInterval(()=>{i++;if(i===n-1)stop();paint()},8000)
+      start()
     }
     paint()
   }
+  if(fresh && data.focus.auto && turns[i].details)start()
   paint()
   return stop
 }

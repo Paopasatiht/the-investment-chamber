@@ -103,3 +103,52 @@ def test_reveal_only_on_request(tmp_path, monkeypatch):
     assert not app.exception and not app.metric
     app.button[-1].click().run()
     assert not app.exception and app.metric[-1].value == "73.6%"
+
+
+def test_live_equity_route_and_lock(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    from investment_chamber.room import live
+    from investment_chamber.schemas.contracts import DecisionIn, SynthesisIn
+    from investment_chamber.workflows.debate import run
+
+    monkeypatch.chdir(tmp_path)
+    log = run("Q2", True)
+    research = meeting()
+    base = research.model_dump()
+    base["draft"] = {k: v for k, v in base["draft"].items() if k in equity.EquityDraft.model_fields}
+    base["report"] = equity.render(equity.EquityDraft(**base["draft"])).model_dump()
+    fake = AsyncMock(
+        side_effect=[{"model": "test", "quarter": "Q2", **r} for r in (base, research.model_dump())]
+    )
+    monkeypatch.setattr(equity, "run", fake)
+    results = {}
+    for i in [0, 1, -1, 20, False, 4, 4, 8, 8]:
+        live.resolve(log, i, results)
+    assert [call.kwargs["committee"] for call in fake.await_args_list] == [False, True]
+    assert len(list(tmp_path.glob("runs/meeting-*.db"))) == 1
+    live.apply_results(log, results)
+    assert SynthesisIn.model_validate(log[5]["input"]).equity.claim == base["report"]["claim"]
+    assert (
+        DecisionIn.model_validate(log[9]["input"]).reply.claim == research.report.earnings_quality
+    )
+    display = {}
+    live.live_turn(display, results["EquityReply"])
+    assert display["speech"] == research.report.speech
+    assert display["details"]["draft"] == research.draft.model_dump()
+
+
+def test_live_failure_never_uses_script(monkeypatch):
+    from investment_chamber.room import live
+    from investment_chamber.workflows.debate import run
+
+    log = run("Q2", False)
+    records = {}
+    mock = AsyncMock(side_effect=[RuntimeError("private"), {"status": "blocked", "attempts": [{}]}])
+    monkeypatch.setattr(equity, "run", mock)
+    for _ in range(2):
+        live.resolve(log, 4, records)
+        display = {"claim": "scripted"}
+        live.live_turn(display, records["EquityOut"])
+        assert not display["claim"] and "private" not in display["error"]
+    assert mock.await_count == 2

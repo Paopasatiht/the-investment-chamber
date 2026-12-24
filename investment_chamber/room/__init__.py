@@ -6,6 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from investment_chamber.agents import ROLES
+from investment_chamber.room.live import apply_results, live_turn, resolve
 
 HERE = Path(__file__).parent
 CSS = (HERE / "room.css").read_text()
@@ -78,8 +79,28 @@ def payload(log):
     return {"roles": ROLES, "duties": DUTIES, "turns": turns}
 
 
-def show(log):
-    player(data=payload(log), key=f"replay_{len(log)}", width="stretch", height="content")
+def show(log, live=True):
+    if not live:
+        player(data=payload(log), key=f"replay_{len(log)}", width="stretch", height="content")
+        return {}
+    key = f"room_{len(log)}"
+    records = st.session_state.setdefault(key + "_results", {})
+    apply_results(log, records)
+    data = payload(log)
+    data["live"] = True
+    data["focus"] = st.session_state.get(key + "_focus")
+    for turn, event in zip(data["turns"], log, strict=True):
+        if event["role"] == "equity":
+            live_turn(turn, records.get(event["output_type"], {}))
+    action = player(
+        data=data, key=key, width="stretch", height="content", on_request_change=lambda: None
+    )
+    msg = action.request
+    if isinstance(msg, dict) and msg != data["focus"]:
+        resolve(log, msg.get("index"), records)
+        st.session_state[key + "_focus"] = msg
+        st.rerun()
+    return records
 
 
 def preview(log):

@@ -105,3 +105,17 @@
  .chamber .speaking{top:-6px}
  .chamber dt{margin-top:6px}
 }
+.chamber .source{color:#056552;font-size:13px;font-weight:650;margin:0 0 7px}
+.chamber .body{max-height:330px;overflow:auto;overflow-wrap:anywhere;padding-right:7px;scrollbar-gutter:stable}
+.chamber .extra button,.chamber summary{color:#154b9b;padding:9px 8px;cursor:pointer;font-weight:600;font-size:14px}
+.chamber .extra pre{white-space:pre-wrap;word-break:break-word;background:#eef4fc;font-size:14px;line-height:1.65;font-family:inherit;margin:0;padding:10px;border-radius:10px}
+.chamber .debate{min-width:0}
+.chamber .upnext{padding-top:7px}
+@container(min-width:941px){.chamber .body{max-height:235px}}
+
+.chamber .views:not(:empty){display:flex;gap:4px;margin:0 0 8px;flex-wrap:wrap}
+.chamber .views button{padding:3px 9px;font-size:13px;border-radius:7px;color:#104280}
+.chamber .views button[aria-pressed=true]{background:#184fa5;color:white}
+.chamber .research p{font-size:16px}
+.chamber .research{padding-bottom:8px}
+@container(min-width:941px){.chamber .body.research{max-height:195px}}
