@@ -18,17 +18,34 @@
 .chamber .sectionhead small{color:#51647a;font-size:13px;margin-left:auto}
 .chamber strong{background:#205ab8;color:white;border-radius:8px;font:bold 14px/30px ui-monospace,monospace;text-align:center;min-width:36px}
 .chamber .map{background:radial-gradient(#cddbee 0.7px,transparent 1px) 0 0/16px 16px,#f3f7ff;padding:18px 20px 10px;display:flex;flex-direction:column}
-.chamber .tree{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(3,1fr);height:408px;position:relative;align-items:center;isolation:isolate}
-.chamber .lines{position:absolute;inset:0;width:100%;height:100%;z-index:-1;stroke:#7699c9;stroke-width:2;fill:none}
-.chamber .lines circle{fill:#7699c9}
-.chamber .branch{position:absolute;top:33.33%;left:70%;transform:translate(-50%,-50%);font-size:12px;color:#3f5777;background:#f3f7ff;padding:0 5px}
-.chamber .person{display:flex;flex-direction:column;align-items:center;justify-content:center;width:calc(100% - 9px);height:108px;justify-self:center;gap:2px;border-radius:14px;position:relative;box-shadow:0 3px 5px #24477e09}
-.chamber .chair{grid-area:1/3/2/7;max-width:209px}
-.chamber .manager{grid-area:2/2/3/6;max-width:218px}
-.chamber .risk{grid-area:2/7/3/9;--accent:#9f440f;--bg:#ffeddf}
-.chamber .macro{grid-area:3/1/4/3;--accent:#00695c;--bg:#daf5ed}
-.chamber .quant{grid-area:3/3/4/5;--accent:#6843af;--bg:#efeaff}
-.chamber .equity{grid-area:3/5/4/7;--accent:#096880;--bg:#dcf4fc}
+.chamber .tree{--line:#6088be;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);column-gap:16px;position:relative}
+.chamber .person{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;text-align:left;column-gap:10px;padding:5px 12px;border-radius:11px;position:relative;box-shadow:0 3px 5px #24477e09}
+.chamber .person .symbol{grid-row:1/3;margin:0}
+.chamber .chair{grid-area:1/1/2/3;background:#122c48;color:white;grid-template-columns:auto auto;justify-content:center}
+.chamber .chair small{color:#daebff}
+.chamber .manager{grid-area:3/1}
+.chamber .risk{grid-area:3/2;--accent:#9f440f;--bg:#ffeddf}
+.chamber .macro{--accent:#00695c;--bg:#daf5ed}
+.chamber .quant{--accent:#6843af;--bg:#efeaff}
+.chamber .equity{--accent:#096880;--bg:#dcf4fc}
+/* Match the two column centres, including when the room is stacked. */
+.chamber .fork{grid-area:2/1/3/3;display:grid;grid-template-columns:subgrid;height:30px;position:relative}
+.chamber .fork:before{content:"";position:absolute;left:calc(50% - 1px);height:13px;border-left:2px solid var(--line)}
+.chamber .fork i{position:relative;margin-top:12px;border-top:2px solid var(--line)}
+.chamber .fork i:first-child{margin-left:50%;border-left:2px solid var(--line);margin-right:-9px}
+.chamber .fork i:last-child{margin-right:50%;border-right:2px solid var(--line);margin-left:-9px}
+.chamber .fork i:after,.chamber .risk-note:after{content:"";position:absolute;bottom:0;border:6px solid transparent;border-top:8px solid var(--line);border-bottom:0}
+.chamber .fork i:first-child:after{left:-7px}
+.chamber .fork i:last-child:after{right:-7px}
+.chamber .analysts{grid-area:4/1;display:grid;grid-template-rows:repeat(3,1fr);gap:8px;padding-left:30px;margin-top:18px;position:relative}
+.chamber .analysts:before{content:"";position:absolute;left:9px;top:-18px;bottom:calc((100% - 16px)/6);border-left:2px solid var(--line)}
+.chamber .analysts .person:before,.chamber .analysts .person:after{content:"";position:absolute;top:50%;transform:translateY(-50%)}
+.chamber .analysts .person:before{left:-22px;width:16px;border-top:2px solid var(--line)}
+.chamber .analysts .person:after{left:-9px;border:6px solid transparent;border-left:8px solid var(--line);border-right:0}
+.chamber .risk-note{grid-area:4/2;position:relative;margin-top:18px;display:grid;align-content:center;gap:7px;text-align:center;padding:10px;border-radius:11px;background:#dceafa;font-size:14px;text-wrap:balance}
+.chamber .risk-note b{color:#1453a7;font-size:16px}
+.chamber .risk-note:before{content:"";position:absolute;left:calc(50% - 1px);top:-18px;height:14px;border-left:2px solid var(--line)}
+.chamber .risk-note:after{bottom:100%;left:calc(50% - 6px)}
 .chamber .symbol{width:38px;height:38px;justify-content:center;border-radius:12px;color:var(--accent,#245caf);background:var(--bg,#e6efff);margin-bottom:2px}
 .chamber .person b{font-size:clamp(13px,1.4cqw,16px);line-height:1.4}
 .chamber .person small{font-size:clamp(11px,1.14cqw,14px);color:#435974;line-height:1.4}
@@ -65,8 +82,6 @@
 @container(max-width:940px){
  .chamber .workspace{grid-template-columns:100%}
  .chamber .debate{border:0;border-top:1px solid #d6e0eb}
- .chamber .tree{height:375px}
- .chamber .person{height:101px}
  .chamber .who{margin:4px 0 8px}
  .chamber .track{order:4;flex-basis:100%}
  .chamber .controls{flex-wrap:wrap;justify-content:center}
@@ -75,16 +90,12 @@
  .chamber .person small{font-size:13px}
 }
 @container(max-width:590px){
- .chamber .tag,.chamber .sectionhead small,.chamber .branch{display:none}
+ .chamber .tag,.chamber .sectionhead small{display:none}
  .chamber :is(header,.map,.debate,.controls,footer){padding:12px}
- .chamber .tree{grid-template-columns:repeat(6,1fr);height:399px}
- .chamber .chair{grid-column:2/6}
- .chamber .manager{grid-column:1/4}
- .chamber .risk{grid-column:4/7}
- .chamber .lines{display:none}
- .chamber .tree:before,.chamber .tree:after{content:"";position:absolute;inset:16.666% 25% 50%;background:linear-gradient(#799ad0,#799ad0) center top/2px 50% no-repeat,linear-gradient(#799ad0,#799ad0) left center/100% 2px no-repeat,linear-gradient(#799ad0,#799ad0) left bottom/2px 50% no-repeat,linear-gradient(#799ad0,#799ad0) right bottom/2px 50% no-repeat;z-index:-1}
- .chamber .tree:after{inset:50% 16.666% 16.666%;background-position:12.5% top,left center,left bottom,right bottom,center bottom;background-image:linear-gradient(#799ad0,#799ad0),linear-gradient(#799ad0,#799ad0),linear-gradient(#799ad0,#799ad0),linear-gradient(#799ad0,#799ad0),linear-gradient(#799ad0,#799ad0);background-size:2px 50%,100% 2px,2px 50%,2px 50%,2px 50%;background-repeat:no-repeat}
- .chamber .person{width:calc(100% - 4px);height:112px}
+ .chamber .person{padding:6px;column-gap:5px}
+ .chamber .person .symbol{width:25px;height:25px;border-radius:7px}
+ .chamber .person svg{width:18px;height:18px}
+ .chamber .risk-note{font-size:12px;padding:6px}
  .chamber .person b{font-size:12px}
  .chamber .person small{font-size:11px}
  .chamber .hint{font-size:12px}
@@ -94,8 +105,6 @@
 }
 @container(min-width:941px){
  .chamber header{padding:10px 20px}
- .chamber .tree{height:333px}
- .chamber .person{height:91px}
  .chamber .symbol{height:31px;width:31px;border-radius:9px}
  .chamber .symbol svg{width:21px;height:21px}
  .chamber .map,.chamber .debate{padding-top:12px}
@@ -119,3 +128,7 @@
 .chamber .research p{font-size:16px}
 .chamber .research{padding-bottom:8px}
 @container(min-width:941px){.chamber .body.research{max-height:195px}}
+@container(max-width:375px){
+ .chamber .person:not(.chair){grid-template-columns:100%;justify-items:center;text-align:center}
+ .chamber .person:not(.chair) .symbol{grid-row:auto}
+}

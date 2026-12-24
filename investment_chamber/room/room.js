@@ -33,11 +33,9 @@ export default function mount({parentElement,data,setTriggerValue}) {
     <section class="map">
       <div class="sectionhead"><strong>A3</strong><h2>โครงสร้างทีม</h2><small>Hierarchical</small></div>
       <div class="tree">
-        <svg class="lines" viewBox="0 0 800 300" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M400 50V100H300V150M400 100H700V150M300 150V200H100V250M300 200H500V250M300 200V250"/>
-          <circle cx="400" cy="100" r="4"/><circle cx="300" cy="200" r="4"/>
-        </svg>
-        <div class="branch">รายงานตรง</div>
+        <div class="fork" aria-hidden="true"><i></i><i></i></div>
+        <div class="analysts" role="group" aria-label="ทีมวิเคราะห์ของ Fund Manager"></div>
+        <div class="risk-note"><b>ตรวจอิสระ</b><span>ผลของการกลับสำรอง H20 ต่อกำไร</span><span>รายงานตรงต่อ IC Chair</span></div>
       </div>
       <div class="hint">เลือกไอคอนเพื่อไปยังรอบที่ Agent นั้นพูด</div>
     </section>
@@ -69,7 +67,8 @@ export default function mount({parentElement,data,setTriggerValue}) {
     b.disabled=!indices.length
     b.title=label+' · ขั้นที่ '+indices.map(j=>j+1).join(', ')
     b.onclick=()=>go(indices.find(j=>j>i)??indices[0])
-    $('.tree').append(b)
+    const analyst=['macro','quant','equity'].includes(k)
+    $(analyst ? '.analysts' : '.tree').append(b)
     cards[k]=b
   }
   turns.forEach((turn,j)=>{
