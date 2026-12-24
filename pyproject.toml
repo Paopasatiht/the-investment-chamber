@@ -1,0 +1,29 @@
+[project]
+name = "the-investment-chamber"
+version = "0.1.0"
+description = "A Thai classroom lab for evidence-based investment committee simulations"
+requires-python = ">=3.13,<3.14"
+dependencies = ["pydantic==2.14.4", "python-dotenv==1.2.4", "streamlit==1.69.0"]
+
+[project.optional-dependencies]
+agents = ["agent-framework-core==1.29.0", "agent-framework-openai==1.19.1", "agent-framework-orchestrations"]
+tracing = ["opentelemetry-sdk==1.46.2", "opentelemetry-exporter-otlp-proto-http==1.46.2", "langfuse==5.3.0"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["investment_chamber*"]
+
+[tool.setuptools.package-data]
+investment_chamber = ["data/*.json", "prompts/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
