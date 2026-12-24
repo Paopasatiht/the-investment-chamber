@@ -4,8 +4,9 @@ import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
-from pydantic import field_validator
+from pydantic import create_model, field_validator
 
 from investment_chamber.agents.closing import ask
 from investment_chamber.schemas.contracts import Message, Text
@@ -88,19 +89,20 @@ async def draft(client, inputs):
     from agent_framework import Agent
 
     agent = Agent(client=client, name="IC_Chair", instructions=RULES)
+    keys = tuple(inputs["facts"])
+    if not keys:
+        raise ValueError("No evidence available")
+    metric = Literal[keys]
+    schema = create_model(
+        "MeetingSummary",
+        __base__=ChairSummary,
+        support=(metric, ...),
+        risk=(metric, ...),
+        watch=(metric, ...),
+    )
     for n in range(3):
         try:
-            response = await ask(
-                agent,
-                ChairSummary,
-                dict(
-                    inputs,
-                    allowed_keys=list(inputs["facts"]),
-                    retry=n,
-                    reminder="Use exact allowed_keys only. No English or numbers in Thai sentences.",
-                ),
-                [],
-            )
+            response = await ask(agent, schema, dict(inputs, retry=n), [])
             return validate(response, inputs).model_dump()
         except ValueError:
             if n == 2:
