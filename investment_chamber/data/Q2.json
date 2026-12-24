@@ -1,0 +1,96 @@
+{
+  "id": "NVDA-FY26-Q2",
+  "period_end": "2025-07-27",
+  "as_of_us_after_release": "2025-08-27",
+  "question": "กำไรต่อหุ้นสูงกว่าคาดแค่ไหน รายการพิเศษอธิบายส่วนต่างทั้งหมดได้หรือไม่ และยังขาดหลักฐานอะไร?",
+  "units": "USD millions except EPS (USD per diluted share), margins and YoY (%)",
+  "sources": {
+    "NV": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/",
+    "preview": "https://stockstory.org/us/stocks/nasdaq/nvda/news/earnings/earnings-to-watch-nvidia-nvda-reports-q2-results-tomorrow-2",
+    "preview_date": "2025-08-26",
+    "preview_locator": "StockStory • paragraph starting This quarter, analysts",
+    "pdf_sha256": "2663f245db1721f62509ffd12546e7afcfdf07e3d009f1e0bfef50013d172b46"
+  },
+  "facts": {
+    "adjusted_eps_estimate": {
+      "value": 1.01,
+      "ref": "https://stockstory.org/us/stocks/nasdaq/nvda/news/earnings/earnings-to-watch-nvidia-nvda-reports-q2-results-tomorrow-2"
+    },
+    "eps_gaap": {
+      "value": 1.08,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "eps_non_gaap": {
+      "value": 1.05,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "revenue": {
+      "value": 46743,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "revenue_prior_year": {
+      "value": 30040,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "data_center_revenue_rounded": {
+      "value": 41100,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "data_center_growth_yoy_pct": {
+      "value": 56,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "gross_margin_non_gaap_pct": {
+      "value": 72.7,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "operating_income_gaap": {
+      "value": 28440,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "net_income_gaap": {
+      "value": 26422,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "net_income_non_gaap": {
+      "value": 25783,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "cash_from_operations": {
+      "value": 15365,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=6"
+    },
+    "free_cash_flow": {
+      "value": 13450,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=8"
+    },
+    "equity_securities_gain_removed_in_non_gaap_reconciliation": {
+      "value": 2247,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=7"
+    },
+    "H20_reserve_release": {
+      "value": 180,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "eps_non_gaap_ex_H20_after_tax": {
+      "value": 1.04,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "gross_margin_non_gaap_ex_H20_pct": {
+      "value": 72.3,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "industry_context": {
+      "value": "ไม่มีการขาย H20 ให้ลูกค้าในจีนในไตรมาสนี้ มีการขายให้ลูกค้านอกจีน โปรดแยกผลด้านกฎส่งออกจากอุปสงค์รวม",
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=1"
+    },
+    "next_quarter_revenue_guide_mid": {
+      "value": 54000,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=2"
+    },
+    "guide_range_pct": {
+      "value": 2,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=2"
+    }
+  }
+}
