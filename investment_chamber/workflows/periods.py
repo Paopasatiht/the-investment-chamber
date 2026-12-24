@@ -11,6 +11,7 @@ from typing import Literal
 from investment_chamber.agents import ROLES, equity
 from investment_chamber.agents.closing import ask
 from investment_chamber.schemas.contracts import Message, Text
+from investment_chamber.tools import filings
 
 ROOT = Path(__file__).resolve().parents[1] / "data"
 ORDER = ("macro", "quant", "equity", "risk", "manager", "chair")
@@ -26,6 +27,7 @@ SYSTEM = "Use only the supplied fiscal period and facts available on the release
 FIELDS = {
     "revenue": "รายได้รวม",
     "revenue_prior_year": "รายได้ปีก่อน",
+    "gross_margin_gaap_pct": "อัตรากำไรขั้นต้น GAAP",
     "growth": "รายได้โตเทียบปีก่อน",
     "data_center_revenue_rounded": "รายได้ Data Center โดยประมาณ",
     "data_center_growth_yoy_pct": "Data Center โตเทียบปีก่อน",
@@ -59,18 +61,84 @@ def catalog():
 
 
 def next_key(key):
-    ticker, fy, q = key.split("-")
+    ticker, fy, q = key.rsplit("-", 2)
     n = int(q[1:])
     return f"{ticker}-FY{int(fy[2:]) + (n == 4)}-Q{n % 4 + 1}"
 
 
-def resolve(text):
+def symbol_for(norm):
+    aliases = {v[0].upper(): k for k, v in filings.KNOWN.items()}
+    aliases.update(
+        {
+            "ALPHABET": "GOOGL",
+            "GOOGLE": "GOOGL",
+            "เอ็นวีเดีย": "NVDA",
+            "เอ็นวิเดีย": "NVDA",
+            "แอปเปิล": "AAPL",
+            "แอปเปิ้ล": "AAPL",
+            "ไมโครซอฟท์": "MSFT",
+            "เทสลา": "TSLA",
+        }
+    )
+    for name, key in aliases.items():
+        norm = re.sub(r"(?<![A-Z])" + re.escape(name) + r"(?![A-Z])", " " + key + " ", norm)
+    ignore = {
+        "GAAP",
+        "NON",
+        "EPS",
+        "USD",
+        "Q",
+        "FY",
+        "IR",
+        "SEC",
+        "EDGAR",
+        "YOY",
+        "DC",
+        "CASH",
+        "FLOW",
+        "INC",
+        "CORP",
+        "LTD",
+        "PLC",
+        "SALES",
+        "NET",
+        "STOCK",
+        "FORECAST",
+        "NEXT",
+        "QUARTER",
+        "MARGIN",
+        "GROSS",
+        "REVENUE",
+        "DATA",
+        "CENTER",
+        "GUIDANCE",
+        "INCOME",
+        "GROWTH",
+        "H",
+        "ANALYZE",
+        "REPORT",
+        "FOR",
+        "AND",
+        "IN",
+        "THE",
+        "OF",
+        "EARNINGS",
+        "SUMMARY",
+        "SHOW",
+        "ME",
+    }
+    tokens = re.findall(r"(?<![A-Z])[A-Z]+(?:[.-][A-Z]+)?", norm.replace("NON-GAAP", ""))
+    symbols = {t for t in tokens if t not in ignore and len(t) <= 10}
+    if len(symbols) != 1:
+        raise ValueError("ระบุหุ้นสหรัฐหนึ่งตัว เช่น AAPL หรือ MSFT กับปีบัญชีและไตรมาส")
+    return symbols.pop()
+
+
+def resolve(text, *, online=False):
     norm = text.upper().translate(str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789"))
-    tickers = set(re.findall(r"(?<![A-Z])(?:NVDA|NVIDIA|เอ็นวีเดีย|เอ็นวิเดีย)(?![A-Z])", norm))
-    if not tickers or re.search(
-        r"(?<![A-Z])(?:AMD|AAPL|TSLA|MSFT|IBM|GOOG|GOOGL|META)(?![A-Z])", norm
-    ):
-        raise ValueError("ตอนนี้ค้นได้เฉพาะ NVIDIA ระบุ NVDA พร้อมงวดและประเด็นที่ต้องการตรวจครับ")
+    symbol = symbol_for(norm)
+    if symbol != "NVDA" and not online:
+        raise ValueError("เลือกค้นงบทางการ")
     qs = set(re.findall(r"(?:Q|ไตรมาส(?:ที่)?|ไตรมาส\s*ที่)\s*([1-4])(?!\d)", norm))
     years = set(re.findall(r"(?<!\d)(20\d\d)(?!\d)", norm))
     years.update("20" + s for s in re.findall(r"FY\s*(\d\d)(?!\d)", norm))
@@ -81,16 +149,16 @@ def resolve(text):
     if pair and len(qs) == 2:
         a, y1, b, y2 = pair.groups()
         if y1 and y2 or (len(years) == 1 and a != "4"):
-            first = f"NVDA-FY{y1 or y2 or next(iter(years))}-Q{a}"
-            second = f"NVDA-FY{y2 or y1 or next(iter(years))}-Q{b}"
-            if next_key(first) != second or first not in catalog():
+            first = f"{symbol}-FY{y1 or y2 or next(iter(years))}-Q{a}"
+            second = f"{symbol}-FY{y2 or y1 or next(iter(years))}-Q{b}"
+            if next_key(first) != second or (not online and first not in catalog()):
                 raise ValueError("ต้องระบุงบต้นทางที่มีและงวดถัดไปติดกัน")
             return Brief(key=first, topics=["forecast"], question=text)
     if len(qs) != 1 or len(years) != 1 or re.search(r"Q\s*[05-9]|Q\d\s*[-/–]\s*\d(?!\d)", norm):
         raise ValueError(
             "ขอปีบัญชีและไตรมาสต้นทางหนึ่งงวด เช่น NVDA Q1 FY2026 ครับ หากจะคาดการณ์ให้ระบุว่า ‘ไตรมาสถัดไป’"
         )
-    key = f"NVDA-FY{years.pop()}-Q{qs.pop()}"
+    key = f"{symbol}-FY{years.pop()}-Q{qs.pop()}"
     target = None
     if re.search("FORECAST|คาดการณ์|คาดรายได้|พยากรณ์|ประมาณการ", norm) and not re.search(
         "ถัดไป|ไตรมาสหน้า|NEXT QUARTER", norm
@@ -100,10 +168,11 @@ def resolve(text):
         if re.search("จากงบ|ใช้งบ|อิงงบ", norm):
             raise ValueError("โปรดระบุว่า ‘ไตรมาสถัดไป’ เพื่อแยกงบต้นทางกับงวดที่คาด")
         target = key
-        key = next((k for k in catalog() if next_key(k) == target), None)
+        _, fy, q = filings.split(target)
+        key = f"{symbol}-FY{fy - (q == 1)}-Q{q - 1 if q > 1 else 4}"
         if not key:
             raise ValueError(f"ยังไม่มีงบไตรมาสก่อนหน้าเพื่อคาด {target}")
-    if key not in catalog():
+    if not online and key not in catalog():
         raise ValueError(f"ยังไม่มีเอกสารที่ตรวจแล้วสำหรับ {key} จึงยังไม่เริ่มประชุมและไม่ใช้งวดอื่นแทน")
     topics = [k for k, pattern in TOPICS.items() if re.search(pattern, text, re.IGNORECASE)]
     if target:
@@ -180,9 +249,13 @@ class Vote(Finding):
 
 
 class Session:
-    def __init__(self, brief, model, update):
+    def __init__(self, brief, model, update, source=None, lesson=None):
         self.brief = brief
-        self.facts = load(brief.key)
+        self.source = source
+        self.lesson = lesson
+        if source and source["key"] != brief.key:
+            raise ValueError("Wrong issuer or period")
+        self.facts = source["facts"] if source else load(brief.key)
         self.model = model
         self.log = []
         self.update = update
@@ -194,6 +267,7 @@ class Session:
             "quant": ["revenue", "growth"],
             "equity": ["eps_non_gaap", "eps_gaap", "gross_margin_non_gaap_pct", "net_income_gaap"],
         }.get(role, list(self.facts))
+        pool = [k for k in pool if k in self.facts] or list(self.facts)
         schema = (
             (Proposal if role == "manager" else Vote if role == "chair" else Finding)
             if forecast
@@ -204,18 +278,37 @@ class Session:
             if forecast or role not in ("manager", "chair")
             else "Select the strongest disclosed evidence for the requested topics. No forecasts."
         )
+        if self.source and self.source.get("baseline"):
+            task = {
+                "macro": "Evaluate revenue direction only. No causal claims.",
+                "equity": "Check GAAP evidence only.",
+                "quant": "Check reported revenue in USD millions.",
+                "manager": "Choose one simulated revenue scenario from the supplied baseline or defer. This is not company guidance.",
+                "chair": "Review risk and the chosen simulation; accept or defer.",
+            }.get(role, task)
+            if not forecast and role in ("manager", "chair"):
+                task = "Select the strongest evidence for the requested topics."
         payload = {
             "period": self.brief.key,
-            "published": catalog()[self.brief.key]["released"],
+            "published": self.source["released"]
+            if self.source
+            else catalog()[self.brief.key]["released"],
             "topics": self.brief.topics,
             "task": task,
             "allowed": pool,
             "facts": {k: v["value"] for k, v in self.facts.items()},
             "previous": [{"role": p["role"], "output": p["output"]} for p in previous],
         }
+        if self.lesson:
+            payload["verified_prior_review"] = self.lesson
         if forecast:
+            if self.source and self.source.get("baseline"):
+                payload["scenario_method"] = self.source["baseline"]
             payload.update(
-                target=next_key(self.brief.key), lower_middle_upper_usd_m=bounds(self.facts)
+                target=next_key(self.brief.key),
+                lower_middle_upper_usd_m=self.source["levels"]
+                if self.source
+                else bounds(self.facts),
             )
         attempts = []
         for _ in range(3):
@@ -257,11 +350,11 @@ class Session:
         return self.log
 
 
-async def run(brief, update=lambda *_: None):
+async def run(brief, update=lambda *_: None, *, source=None, lesson=None):
     from agent_framework import Agent
 
     async with equity.local_client() as (client, model):
-        meeting = Session(brief, model, update)
+        meeting = Session(brief, model, update, source, lesson)
         agents = {
             r: Agent(client=client, name=r, instructions=f"You are {ROLES[r]}. {SYSTEM}")
             for r in ORDER
