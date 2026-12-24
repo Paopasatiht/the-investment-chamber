@@ -115,6 +115,80 @@ def compare(expected, actual):
     st.caption(f"ล้านดอลลาร์สหรัฐ · คลาดเคลื่อน {abs(diff) / actual:.2%} ของรายได้จริง")
 
 
+def chair_panel(m):
+    from investment_chamber.workflows import executive, periods
+
+    turns = m["turns"]
+    if len(turns) != 6:
+        return
+    src = m["source"]
+    inputs = executive.packet(m["brief"], src, turns)
+    stored = turns[-1].get("executive_summary")
+    historic = stored is None
+    with st.container(border=True):
+        st.markdown("### สรุปจาก IC Chair")
+        try:
+            if historic:
+                path = executive.path_for(inputs)
+                if not path.exists():
+                    st.caption("ไม่มีบันทึกเหตุผลในวาระนี้ มติเดิมยังคงอยู่")
+                    if st.button("ให้ประธานสรุปย้อนหลังด้วยโมเดลในเครื่อง", key="draft_" + path.stem):
+                        import asyncio
+
+                        from investment_chamber.agents import equity
+
+                        async def create():
+                            async with equity.local_client() as (client, _):
+                                await executive.retrospect(client, m)
+
+                        try:
+                            with st.spinner("กำลังอ่านหลักฐานของวาระเดิม"):
+                                asyncio.run(create())
+                        except Exception:  # noqa: BLE001
+                            st.warning("ยังสรุปไม่ได้ ตรวจโมเดลและหลักฐานเดิมแล้วลองใหม่")
+                            return
+                        st.rerun()
+                    return
+                record = json.loads(path.read_text())
+                stored = record["summary"]
+            note = executive.validate(stored, inputs)
+        except (KeyError, ValueError, OSError):
+            st.warning("ตรวจหลักฐานของบทสรุปไม่ได้ จึงแสดงเฉพาะมติเดิม")
+            return
+        if historic:
+            origin = (
+                "เรียบเรียงจากมติและหลักฐานเดิม" if record.get("reviewed") else "สร้างโดยโมเดลจากวาระเดิม"
+            )
+            st.caption(f"สรุปย้อนหลัง · {origin} · ไม่ใช่ถ้อยคำที่ประธานบันทึกตอนลงมติ")
+        else:
+            st.caption("บันทึกตอนปิดประชุม · ข้อวิเคราะห์ของ AI อิงข้อมูลที่ทีมเห็นในรอบนี้")
+        proposed = turns[-2]["output"].get("scenario")
+        if inputs["outcome"] != "analysis":
+            scenario = {"upper": "Bull", "middle": "Base", "lower": "Bear", "defer": "ชะลอ"}.get(
+                proposed, "ไม่ระบุ"
+            )
+            decision = "รับข้อเสนอ" if m["forecast"] is not None else "ยังไม่รับรองตัวเลข"
+            st.markdown(f"Fund Manager เสนอ **{scenario}** · IC Chair **{decision}**")
+        for title, body, key in [
+            ("เหตุผลที่ให้น้ำหนักกับมตินี้", note.reason_th, note.support),
+            ("ข้อจำกัดและความเสี่ยง", note.risk_th, note.risk),
+            ("สิ่งที่ต้องตรวจใน " + period(m["target"]), note.watch_th, note.watch),
+        ]:
+            st.markdown("**" + title + "**")
+            st.write(body)
+            fact = src["facts"][key]
+            label = (
+                periods.display(key, fact["value"])
+                if key in periods.FIELDS
+                else f"{key} · {fact['value']} {fact.get('unit', '')}"
+            )
+            link("หลักฐาน · " + label, fact["ref"])
+            if key == "growth" and "revenue_prior_year" in src["facts"]:
+                link("เทียบรายได้งวดเดียวกันปีก่อน", src["facts"]["revenue_prior_year"]["ref"])
+        if m["forecast"] is not None:
+            st.caption(f"จุดตรวจรายได้ {period(m['target'])} · {amount(m['forecast'])} ล้านดอลลาร์สหรัฐ")
+
+
 def detail(m, rows):
     src = m["source"]
     facts = src["facts"]
@@ -135,6 +209,7 @@ def detail(m, rows):
     <div style="font-size:1.5rem;line-height:1.4;font-weight:700;margin:8px 0">{escape(verdict)}</div>
     <div style="color:#e0e9ee">รันเมื่อ {day(m["stamp"])} เวลา {m["stamp"][11:]} น. · งบเผยแพร่ {day(src["released"])}</div></div>""")
     st.write("โจทย์ของทีม", m["brief"]["question"])
+    chair_panel(m)
     show_notes(src)
     rev = facts["revenue"]["value"]
     growth = facts.get("growth", {}).get("value")

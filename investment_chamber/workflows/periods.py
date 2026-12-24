@@ -423,4 +423,14 @@ async def run(brief, update=lambda *_: None, *, source=None, lesson=None):
             r: Agent(client=client, name=r, instructions=f"You are {ROLES[r]}. {SYSTEM}")
             for r in ORDER
         }
-        return await meeting.run(agents)
+        turns = await meeting.run(agents)
+        if source:
+            from investment_chamber.workflows import executive
+
+            try:
+                inputs = executive.packet(brief.model_dump(), source, turns)
+                turns[-1]["executive_summary"] = await executive.draft(client, inputs)
+            except Exception as exc:  # noqa: BLE001
+                # Preserve the completed vote even if the optional closing statement fails.
+                turns[-1]["summary_error"] = type(exc).__name__
+        return turns
