@@ -253,9 +253,46 @@ Risk ระบุยอด H20 ที่รวมอยู่ใน Data Center 
 
 เปิดห้องประชุม พิมพ์ `Apple Q4 FY2024 รายได้ คาดการณ์ไตรมาสถัดไป` กดค้นงบทางการ ตรวจบริษัท วันเผยแพร่ เอกสารและหน่วยก่อนยืนยัน กลับไปแท็บ Reflection ตามงวด เลือกวาระและเปิดงบถัดไป การประชุม `AAPL Q1 FY2025` จะได้รับผลตรวจล่าสุดที่ตรงกับงวดและรายได้จริงของหุ้นนั้น รวมถึงส่วนต่างและความคลาดเคลื่อน การส่งบทเรียนไม่รับประกันว่าทีมจะเปลี่ยนคำตอบหรือคาดแม่นขึ้น
 
-- Apple ใช้ PDF จาก Apple Newsroom ตามปีบัญชี ถ้าโครงสร้างเอกสารไม่ตรงให้หยุด ส่วน NVIDIA ใช้ชุดบทเรียนเดิมเมื่อมีและเลือก SEC แทนได้
+- Apple มีตัวอ่าน PDF จาก Apple Newsroom เป็นทางสำรอง ส่วน NVIDIA มีชุดบทเรียนเดิมให้เลือก
 - พิมพ์ ticker สหรัฐหรือชื่อที่ระบบรู้จัก เช่น Microsoft, IBM, Apple และ NVIDIA ในเมนูการเชื่อมต่อ SEC ให้กรอกอีเมลที่อนุญาตให้ใช้ใน User-Agent ของ SEC ติดต่อเฉพาะตอนดึงข้อมูล ไม่ส่งอีเมลให้โมเดล ใช้ sec-edgar-api 1.1.0 กับ pyrate-limiter 3.9.0 รุ่น 4 เปลี่ยน constructor
 - ใช้ Company Facts ของ SEC เฉพาะ 10-Q/10-K ตาม fiscal year และ fiscal period ที่รองรับ US GAAP และ USD เท่านั้น ไฟล์ต้นทางมีประวัติหลายงวด แยกเฉพาะรายการเป้าหมายก่อนส่งเข้าโมเดล Q4 ใช้ยอดรายไตรมาสหรือปีลบเก้าเดือนแรกที่จุดเริ่มต้นตรงกัน ห้ามลบ EPS ถ้าขาดงบจะรอ ยอดเดิมที่ตรวจแล้วเก็บใน runs/filings และประวัติแยกใน runs/rolling.db
 - หาก SEC ตอบ 403 ใช้ Company Facts JSON ที่ดาวน์โหลดจาก SEC สำหรับดูข้อมูลโดยตรวจ CIK ก่อน ไฟล์อัปโหลดไม่ถือเป็นการยืนยันจาก SEC แบบออนไลน์
 - การคาดและตรวจอัตโนมัติข้ามงวดครอบคลุมรายได้รวม เมื่อไม่มีกรอบจากบริษัทในข้อมูล ใช้กรอบฝึก ±10% จากงวดปัจจุบัน การเลือกงดออกความเห็นจะไม่สร้างคำคาด บทเรียนสามกรณีเดิมยังเป็นตัวอย่างเฉพาะ NVIDIA
 - ตัวเลือก [SEC EDGAR MCP](https://github.com/stefanoamorelli/sec-edgar-mcp/tree/86646eb0e23f84eb2b2d1a793c888ad63a8a82bc) แยก process ด้วย stdio สำหรับค้นชื่อและรายการเอกสาร ไม่ใช้ตัวเลขจากงบล่าสุดแทนงวดที่ระบุ ติดตั้ง repo นั้นแยกด้วย uv sync --frozen --no-dev แล้วตั้ง TIC_MCP_PYTHON เป็น path ไปยัง .venv/bin/python ของ MCP หรือเชื่อม .venv-edgar ไปที่ .venv ของ MCP ตัวเลือกนี้ยังพึ่งการเข้าถึง SEC
+
+#### 07.5 · วิธีตรวจระบบที่กำลังพัฒนา
+
+สถานะยังรอยืนยันกับ SEC และ Qwen จริง ห้ามนับ cache, เอกสารที่คัดเอง หรือคำตอบจำลองเป็นผลทดสอบสด
+
+ตั้งค่าในไฟล์ `.env` ที่ Git ละเว้นอยู่แล้ว เพิ่ม `TIC_SEC_EMAIL` เป็นอีเมลที่ได้รับอนุญาตและติดต่อได้จริง หากใช้ MCP ให้ตั้ง `TIC_MCP_PYTHON` ด้วย ไม่ต้องลบค่าโมเดลเดิม รันจากรากโครงการใน Terminal ของ macOS ที่ใช้ Metal และเปิด localhost ได้
+
+```sh
+uv sync --locked --all-extras
+./Start-Qwen.command
+```
+
+เปิด Terminal อีกหน้าที่รากโครงการเมื่อโมเดลพร้อม
+
+```sh
+.venv/bin/python -m streamlit run app.py
+```
+
+- ลอง `วิเคราะห์ NVIDIA Q2 FY2026`, `เปรียบเทียบ Microsoft Q1 กับ Q2 FY2025` หรือ `ตรวจสอบ Forecast รอบก่อนของ AMD` ในห้องประชุม การเปรียบเทียบใช้สองงวดในปีบัญชีเดียวกัน แสดงเฉพาะรายการที่มีทั้งคู่ การตรวจครั้งก่อนเลือกคำคาดที่บันทึกล่าสุดของหุ้นนั้น
+- เมื่อกำหนดอีเมล ระบบเปิดการค้น SEC ก่อนชุดบทเรียนโดยปริยาย ชื่ออื่นใช้ทะเบียน SEC และต้องระบุ ticker เมื่อชื่อกำกวม ปุ่มค้นชื่อช่วยยืนยันก่อนดึงงบ ลำดับการค้นคือ Company Facts ของ SEC, MCP สำหรับยืนยัน CIK เมื่อทะเบียนใช้ไม่ได้, ตัวอ่าน IR ที่รองรับ (ขณะนี้ Apple), แล้วจึง cache ที่ตรวจ digest หรือชุดบทเรียนที่มีอยู่ หากไม่มีอีเมลใช้ IR และ cache ได้ MCP รุ่นที่ติดตั้งสรุป metrics โดยไม่มีบริบทเพียงพอสำหรับคำนวณงบย้อนหลัง จึงไม่ใช้แทน Company Facts
+- SEC ใช้ชื่อแอปและอีเมลใน User-Agent ทั้งสองทาง การค้นตรงใช้ `www.sec.gov/files/company_tickers.json` และ `data.sec.gov/api/xbrl/companyfacts/CIK##########.json` ส่วน MCP ใช้ stdio และไลบรารี edgartools ซึ่งอาจเรียกทะเบียนและ Archives คนละ URL ทั้งสองยังขึ้นกับเครือข่ายเดียวกัน แอปเว้นคำขอตรงอย่างน้อย 250 ms ต่อ process และพักการเรียก SEC 10 นาทีเมื่อพบ 403/429 ไม่สั่ง MCP ลองซ้ำเพื่อเลี่ยงข้อจำกัด ระวังอัตรารวมจากหลาย process ตาม [SEC Fair Access](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) ไม่เกิน 10 ครั้งต่อวินาที
+- ตรวจ DNS ด้วย `dscacheutil -q host -a name data.sec.gov` และตรวจเครือข่าย proxy กับใบรับรอง TLS ก่อนวินิจฉัย HTTP 403 การเชื่อมต่อไม่ได้ก่อนถึง HTTP ไม่ยืนยันสาเหตุของ 403 ตรวจว่าอีเมลถูกต้องแล้วหยุดส่งคำขอหากถูกปฏิเสธ ห้ามปลอม User-Agent หรือหมุน IP
+- ใส่เพดานเวลาแบบ ISO 8601 พร้อมเขตเวลาได้ เช่น `2025-02-01T09:00:00+07:00` ข้อมูลมีเพียงวันที่ ระบบจึงรอถึงเที่ยงคืนวันถัดไปที่นิวยอร์กและกำหนดเวลาประชุมจำลองเป็นเวลานั้น ใช้งบเดิมตาม fy/fp ของผู้ยื่น 10-Q หรือ 10-K ที่พบก่อน ไม่อ่านฉบับแก้ไข 10-Q/A หรือ 10-K/A เป็นผลจริง แยกวันที่เผยแพร่ IR ออกจากวันยื่น SEC ซึ่งอาจไม่มี ไม่รับรอง timestamp ระดับนาทีหรือความครบถ้วนของประวัติย้อนหลังในฐาน SEC
+- ใช้ยอดสามเดือนก่อน หากไม่มีให้หักยอดสะสมที่เริ่มวันเดียวกัน งวดติดกัน และ tag ตรงกัน รวมถึง Q4 จากปีเต็มลบเก้าเดือน งด EPS ที่ไม่มีรายไตรมาสโดยตรง Gross margin มาจากกำไรขั้นต้นหารรายได้ และ FCF คือเงินสดจากการดำเนินงานลบยอดซื้อ PP&E ตรวจ URL, accession, หน่วยและรายการที่ใช้ในสูตรจากส่วนที่มา ถ้า tag ไม่รองรับจะไม่เติมค่าเอง ไม่มีการผสมคนละเอกสารเพื่อเติมช่องว่างโดยพลการ
+- เมื่อเปิดผลตรวจใน Reflection ตามงวด จะเห็นบทเรียนตามกฎแยกตามหน้าที่และเริ่มประชุมงวดใหม่ได้จากผลตรวจรุ่นใหม่ การประเมินยังจำกัดที่รายได้ กรอบ Bear/Base/Bull ใช้ guidance ที่มีหรือแบบฝึก ±10% ไม่บังคับประธานให้รับรอง SQLite เก็บคำคาดกับผลตรวจแยกกัน รวมถึงเวลาและ digest เอกสารเดิม ไม่ย้ายประวัติ `workflows.reflection` เป็นบทเรียนเดิม ส่วน `workflows.rolling` ใช้กับหลายบริษัท
+
+รันชุดทดสอบปกติ แล้วทดสอบสดแยกกัน ตัวเลือก Qwen เรียกประชุมสองรอบต่อบริษัทเฉพาะเมื่อเปิด SEC ด้วย หากทีมงดออกคำคาด การตรวจครบวงจรจะไม่ผ่าน ฐานทดสอบอยู่ในโฟลเดอร์ชั่วคราวแยกจากประวัติจริง
+
+```sh
+uv run --no-sync pytest -q
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+TIC_LIVE_SEC=1 TIC_LIVE_QWEN=1 uv run --no-sync pytest -x -s -q tests/test_live_financials.py
+TIC_LIVE_MCP=1 uv run --no-sync pytest -x -s -q tests/test_live_financials.py -k live_mcp
+```
+
+ตัวเลขตรวจรายได้ในชุดทดสอบสด (ล้าน USD) ใช้ [NVIDIA](https://investor.nvidia.com/news/press-release-details/2025/NVIDIA-Announces-Financial-Results-for-Second-Quarter-Fiscal-2026/), [Apple Q4](https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf), [Apple Q1](https://www.apple.com/newsroom/pdfs/fy2025-q1/FY25_Q1_Consolidated_Financial_Statements.pdf), [Microsoft Q1](https://www.microsoft.com/en-us/Investor/earnings/FY-2025-Q1/press-release-webcast), [Microsoft Q2](https://www.microsoft.com/en-us/Investor/earnings/FY-2025-Q2/press-release-webcast), [AMD](https://ir.amd.com/news-events/press-releases/detail/1236/amd-reports-fourth-quarter-and-full-year-2024-financial-results), [IBM Q1](https://newsroom.ibm.com/2025-04-23-ibm-releases-first-quarter-results) และ [IBM Q2](https://newsroom.ibm.com/2025-07-23-IBM-RELEASES-SECOND-QUARTER-RESULTS) สำหรับเทียบผลเท่านั้น ไม่ใช้เป็นข้อมูลให้โมเดล
