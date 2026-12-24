@@ -89,7 +89,7 @@ def render(d: EquityDraft) -> EquityOut:
 
 
 async def analyze(
-    agent, q, facts, *, committee=False, discussion=None
+    agent, q, facts, *, committee=False, discussion=None, question=None
 ) -> EquitySuccess | EquityBlocked:
     schema = EquityDraft
     if committee:
@@ -101,6 +101,7 @@ async def analyze(
     eps_delta = Decimal(str(values["eps_non_gaap"])) - Decimal(str(values["adjusted_eps_estimate"]))
     prompt = json.dumps(
         {
+            **({"question": question} if question else {}),
             **({"discussion": discussion} if discussion else {}),
             "quarter": q,
             "facts": values,

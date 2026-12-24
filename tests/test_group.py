@@ -115,23 +115,44 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
 
     from streamlit.testing.v1 import AppTest
 
+    from investment_chamber.agents import intake
     from investment_chamber.workflows import group
 
     monkeypatch.chdir(tmp_path)
     calls = []
 
-    async def discuss(update):
-        calls.append(True)
-        meeting = Meeting("offline", update)
-        await meeting.run({role: LocalDouble("challenge") for role in ROLES})
+    async def assess(dialogue):
+        if len(dialogue) == 1:
+            return intake.Review(status="clarify", text="อยากตรวจเรื่องไหนครับ?")
+        return intake.Review(status="ready", text=dialogue[-1]["user"])
+
+    monkeypatch.setattr(intake, "assess", assess)
+
+    async def discuss(review, *, approved, update):
+        question = review.confirm(approved=approved)
+        calls.append(question)
+        meeting = Meeting("offline", update, question=question)
+        agents = {role: LocalDouble("challenge") for role in ROLES}
+        await meeting.run(agents)
+        assert all(
+            payload["question"] == question for agent in agents.values() for payload in agent.calls
+        )
         return meeting.log, meeting.save()
 
     monkeypatch.setattr(group, "run", discuss)
     app = AppTest.from_file(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
     ).run()
+    assert not calls and not app.button
+    app.chat_input[0].set_value("ดู NVIDIA").run()
+    assert not calls and not any("ยืนยัน" in b.label for b in app.button)
+    app.chat_input[0].set_value("EPS สูงกว่าคาดไหม?").run()
+    assert not calls and any("ยืนยัน" in b.label for b in app.button)
+    revised = "ถ้าตัด H20 ออก EPS สูงกว่าคาดไหม?"
+    app.chat_input[0].set_value(revised).run()
     assert not calls
-    app.button[0].click().run()
+    next(b for b in app.button if "ยืนยัน" in b.label).click().run()
+    assert calls == [revised]
     assert not app.error and not app.exception
     assert len(app.session_state["group_result"][0]) == 10
     app.button[1].click().run()
@@ -139,3 +160,14 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
     app.toggle[0].set_value(True).run()
     app.button[-1].click().run()
     assert app.metric[-1].value == "73.6%" and len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "status,approved", [("clarify", True), ("outside", True), ("ready", False)]
+)
+def test_block_unconfirmed(status, approved):
+    from investment_chamber.agents.intake import Review
+    from investment_chamber.workflows import group
+
+    with pytest.raises(ValueError, match="confirmed"):
+        asyncio.run(group.run(Review(status=status, text="ถามเรื่องอะไรครับ?"), approved=approved))

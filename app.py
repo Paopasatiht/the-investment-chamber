@@ -11,19 +11,80 @@ from investment_chamber.workflows.debate import run
 st.set_page_config(page_title="The Investment Chamber", layout="wide")
 
 
+def chair_intake():
+    import asyncio
+
+    state = st.session_state
+    dialogue = state.setdefault("dialogue", [])
+    review = state.get("review")
+    st.subheader("คุยกับ IC Chair ก่อนประชุม")
+    st.caption("NVIDIA · Q2 FY2026  /  ประธานจะทวนโจทย์ก่อนส่งให้ Fund Manager และทีม")
+    if dialogue and st.button("เริ่มตั้งโจทย์ใหม่"):
+        for key in ("dialogue", "review", "group_error"):
+            state.pop(key, None)
+        st.rerun()
+    with st.container(border=True):
+        if not dialogue:
+            st.write("อยากให้ทีมตรวจอะไรในงบไตรมาสนี้ครับ?")
+            st.caption("เช่น ถ้าตัดผล H20 ออก กำไรต่อหุ้นยังสูงกว่าคาดไหม?")
+        for entry in dialogue:
+            speaker, text = next(iter(entry.items()))
+            with st.chat_message("user" if speaker == "user" else "assistant"):
+                st.caption("คุณ" if speaker == "user" else "IC Chair · Qwen4")
+                st.text(text)
+        ready = review is not None and review.status == "ready"
+        if ready:
+            st.write("ผมเข้าใจโจทย์ตรงไหมครับ? ถ้าต้องการแก้ ให้พิมพ์เพิ่มด้านล่าง")
+            if st.button("ยืนยันโจทย์และเริ่มประชุม 6 Agents", type="primary"):
+                return review
+        message = st.chat_input("พิมพ์คำถามหรือขยายความแล้วกด Enter", max_chars=800)
+        if message and message.strip():
+            state.pop("review", None)
+            state.pop("group_error", None)
+            dialogue.append({"user": message.strip()})
+            st.rerun()
+        if dialogue and "user" in dialogue[-1]:
+            try:
+                from investment_chamber.agents.intake import assess
+
+                with st.spinner("IC Chair กำลังทวนโจทย์กับ Qwen4…"):
+                    result = asyncio.run(assess(dialogue))
+            except Exception as exc:  # noqa: BLE001
+                st.error(
+                    f"ประธานยังตรวจโจทย์ไม่สำเร็จ ({type(exc).__name__}) ตรวจ MLX พอร์ต 8080 แล้วลองอีกครั้ง ทีมยังไม่ได้รับงาน"
+                )
+                if st.button("ลองทวนโจทย์อีกครั้ง"):
+                    st.rerun()
+                st.stop()
+            state.review = result
+            dialogue.append({"chair": result.text})
+            st.rerun()
+    show_group([], "awaiting_group", "chair", waiting=True, question=review.text if review else "")
+    st.stop()
+
+
 def group_room():
     import asyncio
     from uuid import uuid4
 
     state = st.session_state
     run_id = uuid4().hex
-    start = st.button(
-        "เริ่มประชุมใหม่" if "group_result" in state else "เริ่มประชุม 6 Agents",
-        type="primary",
-        icon=":material/play_arrow:",
-    )
-    stage = st.empty()
-    if start:
+    if "group_result" in state:
+        log, folder = state.group_result
+        st.caption("โจทย์ที่ยืนยันกับ IC Chair")
+        st.text(log[0]["input"]["context"]["question"])
+        if st.button("ตั้งโจทย์ประชุมใหม่"):
+            for key in ("group_result", "dialogue", "review", "group_error"):
+                state.pop(key, None)
+            st.rerun()
+    else:
+        if "group_error" in state:
+            st.error(state.group_error)
+        intake_panel = st.empty()
+        with intake_panel.container():
+            review = chair_intake()
+        intake_panel.text(review.text)
+        stage = st.empty()
         state.pop("group_result", None)
         state.pop("group_error", None)
         progress = {"role": "chair", "log": []}
@@ -33,27 +94,18 @@ def group_room():
             if role:
                 progress["role"] = role
                 with stage.container():
-                    show_group(log, f"{run_id}_{len(log)}", role)
+                    show_group(log, f"{run_id}_{len(log)}", role, question=review.text)
 
         try:
             from investment_chamber.workflows.group import run as discuss
 
-            log, folder = asyncio.run(discuss(update))
+            log, folder = asyncio.run(discuss(review, approved=True, update=update))
             state.group_result = (log, folder)
         except ImportError:
             state.group_error = "ต้องติดตั้งส่วนเสริมก่อนด้วย uv sync --locked --all-extras"
         except Exception as exc:  # noqa: BLE001 - don't send provider traces or prompts to the browser
             state.group_error = f"หยุดที่ {ROLES[progress['role']]} หลังผ่าน {len(progress['log'])} ข้อความ ({type(exc).__name__}) ตรวจ MLX ที่พอร์ต 8080 และลองใหม่ ไม่มีการใช้คำตอบจำลองแทน"
         st.rerun()
-    if "group_error" in state:
-        st.error(state.group_error)
-    if "group_result" not in state:
-        show_group([], "awaiting_group", "chair", waiting=True)
-        st.caption(
-            "เปิด Start-Qwen.command ก่อนเริ่ม • ประธานเลือกลำดับนักวิเคราะห์ • Risk ตัดสินใจเองว่าจะถามเพิ่มหรือไม่"
-        )
-        st.stop()
-    log, folder = state.group_result
     show_group(log, folder.name)
     st.caption(f"ประชุมครบ {len(log)} ข้อความ · เลือกดูบทพูดหรือ JSON ในแต่ละคิว · การย้อนดูไม่เรียกโมเดลซ้ำ")
     return log, folder

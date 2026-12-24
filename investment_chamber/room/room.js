@@ -168,7 +168,7 @@ export default function mount({parentElement,data,setTriggerValue}) {
     }
     $('.upnext').textContent=i===n-1?'จบการประชุม Q2  ·  พร้อมทบทวนคำคาด':'ผู้พูดถัดไป  →  '+roles[turns[i+1].role]
     if(data.pending){
-      $('.upnext').textContent=data.pending==='ready'?'กดเริ่มประชุมเพื่อเรียกโมเดล':'กำลังประชุม · ตอบแล้ว '+(n-1)+' ครั้ง'
+      $('.upnext').textContent=data.pending==='ready'?'รอยืนยันโจทย์กับ IC Chair ก่อนส่งงานให้ทีม':'กำลังประชุม · ตอบแล้ว '+(n-1)+' ครั้ง'
       $('.play').disabled=true
       $('.controls').style.display='none'
     }

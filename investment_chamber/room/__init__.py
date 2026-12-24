@@ -116,7 +116,7 @@ def preview(log):
     mount({{parentElement:document,data:{data}}})</script></html>"""
 
 
-def show_group(log, key, pending=None, *, waiting=False):
+def show_group(log, key, pending=None, *, waiting=False, question=""):
     """Render only messages emitted so far. There is no precomputed live transcript."""
     data = payload(log)
     data["group"] = True
@@ -146,7 +146,7 @@ def show_group(log, key, pending=None, *, waiting=False):
             {
                 "role": pending,
                 "title": "รอเปิดประชุม" if waiting else "กำลังวิเคราะห์",
-                "claim": "กำไรต่อหุ้น NVIDIA สูงกว่าคาดเพราะอะไร และหลักฐานเพียงพอหรือยัง?"
+                "claim": question or "อยากให้ทีมตรวจประเด็นไหนในงบ NVIDIA Q2 ครับ?"
                 if not last
                 else f"{ROLES[last['role']]} · {previous[1]}",
                 "notes": [] if not last else [("ข้อความจากรอบก่อน", last["point"])],

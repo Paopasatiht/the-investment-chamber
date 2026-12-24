@@ -221,7 +221,12 @@ async def speak(agent, role, history, context):
     if role == "equity":
         review = isinstance(request, c.ReplyIn)
         res = await equity.analyze(
-            agent, "Q2", equity.inputs("Q2"), committee=review, discussion=discussion
+            agent,
+            "Q2",
+            equity.inputs("Q2"),
+            committee=review,
+            discussion=discussion,
+            question=context.question,
         )
         if res.status != "validated":
             raise ValueError("Equity validation failed after three attempts")

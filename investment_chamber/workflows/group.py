@@ -16,6 +16,7 @@ from agent_framework_orchestrations import (
 )
 
 from investment_chamber.agents import ROLES, committee, equity
+from investment_chamber.agents.intake import Review, assess
 from investment_chamber.schemas.contracts import Context
 from investment_chamber.tools.packet import read
 from investment_chamber.workflows.equity_review import lock
@@ -89,7 +90,7 @@ class Participant(Executor):
 
 
 class Meeting:
-    def __init__(self, model, update):
+    def __init__(self, model, update, *, question=None):
         self.model = model
         self.update = update
         self.log = []
@@ -97,7 +98,7 @@ class Meeting:
         self.context = Context(
             meeting_id="NVDA-Q2-" + uuid4().hex,
             quarter="Q2",
-            question=read("Q2")["question"],
+            question=question or read("Q2")["question"],
             previous_review_question="",
         )
 
@@ -137,12 +138,13 @@ def instructions(role):
     return f"You are the {ROLES[role]} at an investment committee. Use only the supplied Q2 data and validated discussion. Return just the required JSON. No trading advice. Respect the task and enum meanings exactly."
 
 
-async def run(update=lambda role, log: None):
+async def run(review: Review, *, approved: bool, update=lambda role, log: None):
+    question = review.confirm(approved=approved)
     async with equity.local_client() as (client, model):
         agents = {
             role: Agent(client=client, name=role, instructions=instructions(role)) for role in ROLES
         }
-        meeting = Meeting(model, update)
+        meeting = Meeting(model, update, question=question)
         await meeting.run(agents)
         return meeting.log, meeting.save()
 
@@ -152,4 +154,18 @@ if __name__ == "__main__":
     def progress(role, log):
         print(role or log[-1]["draft"], flush=True)
 
-    print(asyncio.run(run(progress))[1])
+    dialogue = []
+    while True:
+        message = input("โจทย์ NVIDIA Q2 หรือคำชี้แจงเพิ่มเติม (Enter เพื่อยกเลิก) > ").strip()
+        if not message:
+            break
+        dialogue.append({"user": message})
+        review = asyncio.run(assess(dialogue))
+        print("IC Chair ·", review.text)
+        dialogue.append({"chair": review.text})
+        if (
+            review.status == "ready"
+            and input("ยืนยันโจทย์และเริ่มประชุม (y/N) > ").strip().lower() == "y"
+        ):
+            print(asyncio.run(run(review, approved=True, update=progress))[1])
+            break

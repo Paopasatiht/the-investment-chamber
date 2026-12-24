@@ -16,7 +16,7 @@ uv sync --locked --all-extras
 .venv/bin/python -m streamlit run app.py
 ```
 
-เลือก **Group Chat · 6 Agents** แล้วกด **เริ่มประชุม 6 Agents** เพียงครั้งเดียว
+เลือก **Group Chat · 6 Agents** แล้วพิมพ์โจทย์ให้ IC Chair ทวนด้วย Qwen4 บนเครื่อง ถ้าโจทย์กว้างให้ตอบคำถามเพิ่ม เมื่อโจทย์ตรงแล้วกด **ยืนยันโจทย์และเริ่มประชุม 6 Agents** เฉพาะโจทย์ที่ยืนยันจะถูกส่งให้ทีมและเก็บในบันทึกการประชุม ขอบเขตยังเป็นคุณภาพกำไรเหนือคาดของ NVIDIA Q2 FY2026
 รอจนประธานลงมติ จากนั้นคลิกแต่ละคนเพื่อดูข้อความ บทพูด และ JSON
 ใช้ `.venv/bin/python -m investment_chamber.workflows.group` หากต้องการรันผ่าน Terminal
 
