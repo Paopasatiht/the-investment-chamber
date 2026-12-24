@@ -1,0 +1,51 @@
+{
+  "id": "NVDA-FY26-Q1",
+  "period_end": "2025-04-27",
+  "as_of_us_after_release": "2025-05-28",
+  "units": "USD millions except EPS (USD per diluted share), margins and YoY (%)",
+  "sources": {
+    "NV": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+  },
+  "facts": {
+    "revenue": {
+      "value": 44062,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "revenue_prior_year": {
+      "value": 26044,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "data_center_revenue_rounded": {
+      "value": 39100,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "data_center_growth_yoy_pct": {
+      "value": 73,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "gross_margin_non_gaap_pct": {
+      "value": 61.0,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "eps_non_gaap": {
+      "value": 0.81,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "eps_gaap": {
+      "value": 0.76,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "net_income_gaap": {
+      "value": 18775,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "next_quarter_revenue_guide_mid": {
+      "value": 45000,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    },
+    "guide_range_pct": {
+      "value": 2,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-first-quarter-fiscal-2026"
+    }
+  }
+}

@@ -5,7 +5,7 @@ import streamlit as st
 from investment_chamber.agents import ROLES, closing, committee, intake
 from investment_chamber.agents.instructions import instructions
 from investment_chamber.schemas import meeting as m
-from investment_chamber.workflows import review, scenarios, team
+from investment_chamber.workflows import periods, review, scenarios, team
 
 BRIEFS = [
     (
@@ -34,12 +34,13 @@ BRIEFS = [
         "สร้างสามกรณีใน workflows/scenarios.py และตรวจการส่งข้อมูลด้วย workflows/audit.py",
     ),
 ]
-STAGES = ("ประชุม Q2", "คาด Q3", "ตรวจ Q3 ย้อนหลัง", "คาด Q4")
+STAGES = ("ประชุม Q2", "คาด Q3", "ตรวจ Q3 ย้อนหลัง", "คาด Q4", "ค้นงบตามคำถาม")
 SOURCES = (
     "agents/instructions.py · agents/committee.py · agents/closing.py · prompts/",
     "workflows/team.py",
     "workflows/review.py",
     "workflows/scenarios.py",
+    "workflows/periods.py",
 )
 GROUP = {
     "chair": [m.Opening, m.Vote],
@@ -75,6 +76,11 @@ CASES = [
 
 
 def prompts(stage, role):
+    if stage == 4:
+        return [
+            ("System", f"You are {ROLES[role]}. {periods.SYSTEM}"),
+            ("Task · เมื่อขอคาดการณ์", periods.TASK[role]),
+        ]
     if stage == 0:
         pairs = [("System · รับโจทย์", intake.INSTRUCTIONS)] if role == "chair" else []
         pairs.append(("System · ห้องประชุม", instructions(role)))
@@ -142,7 +148,11 @@ def show_lesson():
             st.caption(plan)
     left, right = st.columns(2)
     stage = left.selectbox(
-        "ช่วงการประชุม", range(4), format_func=lambda i: STAGES[i], key="lesson_stage"
+        "ช่วงการประชุม",
+        range(len(STAGES)),
+        index=len(STAGES) - 1,
+        format_func=lambda i: STAGES[i],
+        key="lesson_stage",
     )
     role = right.selectbox("ผู้พูด", list(ROLES), format_func=lambda r: ROLES[r], key="lesson_role")
     st.caption(SOURCES[stage])

@@ -1,0 +1,51 @@
+{
+  "id": "NVDA-FY25-Q4",
+  "period_end": "2025-01-26",
+  "as_of_us_after_release": "2025-02-26",
+  "units": "USD millions except EPS (USD per diluted share), margins and YoY (%)",
+  "sources": {
+    "NV": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+  },
+  "facts": {
+    "revenue": {
+      "value": 39331,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "revenue_prior_year": {
+      "value": 22103,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "data_center_revenue_rounded": {
+      "value": 35600,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "data_center_growth_yoy_pct": {
+      "value": 93,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "gross_margin_non_gaap_pct": {
+      "value": 73.5,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "eps_non_gaap": {
+      "value": 0.89,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "eps_gaap": {
+      "value": 0.89,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "net_income_gaap": {
+      "value": 22091,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "next_quarter_revenue_guide_mid": {
+      "value": 43000,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    },
+    "guide_range_pct": {
+      "value": 2,
+      "ref": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025"
+    }
+  }
+}

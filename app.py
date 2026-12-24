@@ -8,6 +8,7 @@ from investment_chamber.room import archive, show, show_group
 from investment_chamber.room.audit_view import show_audit
 from investment_chamber.room.guide import show_guide
 from investment_chamber.room.lesson import show_lesson
+from investment_chamber.room.period_view import show_period
 from investment_chamber.room.review_view import show_review
 from investment_chamber.room.scenario_view import show_scenarios
 from investment_chamber.room.team_view import show_team
@@ -190,16 +191,17 @@ with guide_tab:
     show_guide()
 
 with room_tab:
-    group_mode = (
-        st.segmented_control(
-            "รูปแบบประชุม",
-            ["Group Chat · 6 Agents", "ซ้อมสอน"],
-            default="Group Chat · 6 Agents",
-            required=True,
-            label_visibility="collapsed",
-        )
-        == "Group Chat · 6 Agents"
+    mode = st.segmented_control(
+        "รูปแบบประชุม",
+        ["ค้นงบตามคำถาม", "บทเรียน Q2 · 6 Agents", "ซ้อมสอน"],
+        default="ค้นงบตามคำถาม",
+        required=True,
+        label_visibility="collapsed",
     )
+    if mode == "ค้นงบตามคำถาม":
+        show_period()
+        st.stop()
+    group_mode = mode == "บทเรียน Q2 · 6 Agents"
     if group_mode:
         log, folder = group_room()
         live = False

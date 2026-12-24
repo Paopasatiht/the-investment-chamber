@@ -1,0 +1,269 @@
+"""A fiscal-period meeting independent of the fixed classroom replay."""
+
+import hashlib
+import json
+import re
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Literal
+
+from investment_chamber.agents import ROLES, equity
+from investment_chamber.agents.closing import ask
+from investment_chamber.schemas.contracts import Message, Text
+
+ROOT = Path(__file__).resolve().parents[1] / "data"
+ORDER = ("macro", "quant", "equity", "risk", "manager", "chair")
+TASK = {
+    "macro": "Assess Data Center concentration. Do not attribute causes.",
+    "quant": "Verify the revenue growth comparison using the prior year in this filing.",
+    "equity": "Check reported earnings and margin. Keep GAAP separate from non-GAAP.",
+    "risk": "Independently review limits of the evidence. Report to the chair.",
+    "manager": "Propose a next-quarter revenue assumption relative to the company's range, based on prior reports. Never claim this is an actual result.",
+    "chair": "Respond to the confirmed topics. Review Risk and the manager. Accept the proposal or defer when evidence is insufficient.",
+}
+SYSTEM = "Use only the supplied fiscal period and facts available on the release date. No future actuals. Choose an evidence key from allowed. Write one short Thai follow-up question without numbers or claims in question_th. Return JSON only."
+FIELDS = {
+    "revenue": "รายได้รวม",
+    "revenue_prior_year": "รายได้ปีก่อน",
+    "growth": "รายได้โตเทียบปีก่อน",
+    "data_center_revenue_rounded": "รายได้ Data Center โดยประมาณ",
+    "data_center_growth_yoy_pct": "Data Center โตเทียบปีก่อน",
+    "gross_margin_non_gaap_pct": "อัตรากำไรขั้นต้น non-GAAP",
+    "eps_non_gaap": "EPS non-GAAP",
+    "eps_gaap": "EPS GAAP",
+    "net_income_gaap": "กำไรสุทธิ GAAP",
+    "cash_from_operations": "เงินสดจากการดำเนินงาน",
+    "next_quarter_revenue_guide_mid": "ค่ากลางรายได้งวดถัดไปที่บริษัทคาด",
+    "guide_range_pct": "กรอบบวกลบ (%)",
+}
+TOPICS = {
+    "revenue": r"รายได้|ยอดขาย|revenue|sales|เติบโต|โต|growth",
+    "eps": r"eps|กำไรต่อหุ้น",
+    "margin": r"margin|มาร์จิ้น|อัตรากำไร",
+    "cash": r"เงินสด|cash",
+    "dc": r"data\s*center|ศูนย์ข้อมูล|ดาต้า",
+    "net": r"กำไรสุทธิ|net income",
+    "forecast": r"next quarter|forecast|คาดการณ์|คาดรายได้|พยากรณ์|ประมาณการ|ถัดไป|ไตรมาสหน้า|guidance|แนวโน้ม",
+}
+
+
+class Brief(Message):
+    key: Text
+    topics: list[str]
+    question: Text
+
+
+def catalog():
+    return json.loads((ROOT / "periods.json").read_text())
+
+
+def next_key(key):
+    ticker, fy, q = key.split("-")
+    n = int(q[1:])
+    return f"{ticker}-FY{int(fy[2:]) + (n == 4)}-Q{n % 4 + 1}"
+
+
+def resolve(text):
+    norm = text.upper().translate(str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789"))
+    tickers = set(re.findall(r"(?<![A-Z])(?:NVDA|NVIDIA|เอ็นวีเดีย|เอ็นวิเดีย)(?![A-Z])", norm))
+    if not tickers or re.search(
+        r"(?<![A-Z])(?:AMD|AAPL|TSLA|MSFT|IBM|GOOG|GOOGL|META)(?![A-Z])", norm
+    ):
+        raise ValueError("ตอนนี้ค้นได้เฉพาะ NVIDIA ระบุ NVDA พร้อมงวดและประเด็นที่ต้องการตรวจครับ")
+    qs = set(re.findall(r"(?:Q|ไตรมาส(?:ที่)?|ไตรมาส\s*ที่)\s*([1-4])(?!\d)", norm))
+    years = set(re.findall(r"(?<!\d)(20\d\d)(?!\d)", norm))
+    years.update("20" + s for s in re.findall(r"FY\s*(\d\d)(?!\d)", norm))
+    pair = re.search(
+        r"Q([1-4])(?:\s*(?:FY)?(20\d{2}))?\s*(?:เพื่อ)?(?:คาด(?:การณ์)?(?:รายได้)?|FORECAST|ทำนาย)\s*(?:NVDA\s*)?Q([1-4])(?:\s*(?:FY)?(20\d{2}))?",
+        norm,
+    )
+    if pair and len(qs) == 2:
+        a, y1, b, y2 = pair.groups()
+        if y1 and y2 or (len(years) == 1 and a != "4"):
+            first = f"NVDA-FY{y1 or y2 or next(iter(years))}-Q{a}"
+            second = f"NVDA-FY{y2 or y1 or next(iter(years))}-Q{b}"
+            if next_key(first) != second or first not in catalog():
+                raise ValueError("ต้องระบุงบต้นทางที่มีและงวดถัดไปติดกัน")
+            return Brief(key=first, topics=["forecast"], question=text)
+    if len(qs) != 1 or len(years) != 1 or re.search(r"Q\s*[05-9]|Q\d\s*[-/–]\s*\d(?!\d)", norm):
+        raise ValueError(
+            "ขอปีบัญชีและไตรมาสต้นทางหนึ่งงวด เช่น NVDA Q1 FY2026 ครับ หากจะคาดการณ์ให้ระบุว่า ‘ไตรมาสถัดไป’"
+        )
+    key = f"NVDA-FY{years.pop()}-Q{qs.pop()}"
+    target = None
+    if re.search("FORECAST|คาดการณ์|คาดรายได้|พยากรณ์|ประมาณการ", norm) and not re.search(
+        "ถัดไป|ไตรมาสหน้า|NEXT QUARTER", norm
+    ):
+        if re.search("EPS|กำไร|MARGIN|เงินสด", norm):
+            raise ValueError("โหมดตามงวดตอนนี้คาดได้เฉพาะรายได้รวม")
+        if re.search("จากงบ|ใช้งบ|อิงงบ", norm):
+            raise ValueError("โปรดระบุว่า ‘ไตรมาสถัดไป’ เพื่อแยกงบต้นทางกับงวดที่คาด")
+        target = key
+        key = next((k for k in catalog() if next_key(k) == target), None)
+        if not key:
+            raise ValueError(f"ยังไม่มีงบไตรมาสก่อนหน้าเพื่อคาด {target}")
+    if key not in catalog():
+        raise ValueError(f"ยังไม่มีเอกสารที่ตรวจแล้วสำหรับ {key} จึงยังไม่เริ่มประชุมและไม่ใช้งวดอื่นแทน")
+    topics = [k for k, pattern in TOPICS.items() if re.search(pattern, text, re.IGNORECASE)]
+    if target:
+        topics = ["forecast"]
+    if re.search(r"H20|ราคาหุ้น|เป้าหมายราคา|ซื้อดี|ขายดี|เทียบคาด|เหนือคาด|สูงกว่าคาด", text, re.IGNORECASE):
+        raise ValueError(
+            "โหมดนี้ยังไม่มีข้อมูลเพียงพอสำหรับคำถามนี้ ลองถามรายได้ EPS หรืออัตรากำไร หากต้องการเจาะ H20 ใน Q2 ให้ใช้บทเรียนเดิม"
+        )
+    if not topics:
+        if re.search(r"สรุป|วิเคราะห์|ภาพรวม|งบ", text):
+            topics = ["revenue", "eps", "margin", "dc"]
+        else:
+            raise ValueError("อยากให้ทีมดูรายได้ EPS อัตรากำไร หรือคาดรายได้ไตรมาสถัดไปครับ?")
+    return Brief(key=key, topics=topics, question=text)
+
+
+def load(key):
+    item = catalog()[key]
+    packet = json.loads((ROOT / item["file"]).read_text())
+    if (
+        hashlib.sha256(json.dumps(packet, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        != item["sha256"]
+        or packet["id"].replace("FY", "FY20") != key
+        or packet["as_of_us_after_release"] != item["released"]
+        or date.fromisoformat(packet["period_end"]) > date.fromisoformat(item["released"])
+    ):
+        raise ValueError("ตรวจเอกสารกับปีบัญชีไม่ผ่าน")
+    facts = {k: v for k, v in packet["facts"].items() if k in FIELDS}
+    url = packet["sources"]["NV"]
+    if any(
+        v["ref"].split("#")[0] != url or type(v["value"]) not in (float, int)
+        for v in facts.values()
+    ):
+        raise ValueError("หลักฐานไม่ตรงกับงบที่เลือก")
+
+    def val(k):
+        return Decimal(str(facts[k]["value"]))
+
+    facts["growth"] = {
+        "value": float(round((val("revenue") / val("revenue_prior_year") - 1) * 100, 2)),
+        "ref": facts["revenue"]["ref"],
+    }
+    return facts
+
+
+def display(k, v):
+    unit = (
+        "%"
+        if k.endswith("_pct") or k == "growth"
+        else " ดอลลาร์/หุ้น"
+        if k.startswith("eps")
+        else " ล้านดอลลาร์"
+    )
+    return f"{FIELDS[k]} {v:,}{unit}"
+
+
+def bounds(facts):
+    mid = facts["next_quarter_revenue_guide_mid"]["value"]
+    band = facts["guide_range_pct"]["value"]
+    return [round(mid * (100 + s * band) / 100) for s in (-1, 0, 1)]
+
+
+class Finding(Message):
+    evidence: Text
+    question_th: Text
+
+
+class Proposal(Finding):
+    scenario: Literal["lower", "middle", "upper", "defer"]
+
+
+class Vote(Finding):
+    decision: Literal["accept", "defer"]
+
+
+class Session:
+    def __init__(self, brief, model, update):
+        self.brief = brief
+        self.facts = load(brief.key)
+        self.model = model
+        self.log = []
+        self.update = update
+
+    async def speak(self, agent, role, previous):
+        forecast = "forecast" in self.brief.topics
+        pool = {
+            "macro": ["data_center_revenue_rounded", "data_center_growth_yoy_pct"],
+            "quant": ["revenue", "growth"],
+            "equity": ["eps_non_gaap", "eps_gaap", "gross_margin_non_gaap_pct", "net_income_gaap"],
+        }.get(role, list(self.facts))
+        schema = (
+            (Proposal if role == "manager" else Vote if role == "chair" else Finding)
+            if forecast
+            else Finding
+        )
+        task = (
+            TASK[role]
+            if forecast or role not in ("manager", "chair")
+            else "Select the strongest disclosed evidence for the requested topics. No forecasts."
+        )
+        payload = {
+            "period": self.brief.key,
+            "published": catalog()[self.brief.key]["released"],
+            "topics": self.brief.topics,
+            "task": task,
+            "allowed": pool,
+            "facts": {k: v["value"] for k, v in self.facts.items()},
+            "previous": [{"role": p["role"], "output": p["output"]} for p in previous],
+        }
+        if forecast:
+            payload.update(
+                target=next_key(self.brief.key), lower_middle_upper_usd_m=bounds(self.facts)
+            )
+        attempts = []
+        for _ in range(3):
+            try:
+                answer = await ask(agent, schema, payload, attempts)
+                if answer.evidence not in pool or not any(
+                    "ก" <= c <= "๙" for c in answer.question_th
+                ):
+                    raise ValueError("Invalid evidence")
+                attempts[-1]["accepted"] = True
+                break
+            except ValueError:
+                payload["retry"] = "Use an exact allowed key and a short question in Thai."
+        else:
+            raise ValueError("Invalid report")
+        return {
+            "role": role,
+            "point": answer.question_th,
+            "output_type": "PeriodFinding",
+            "output": answer.model_dump(exclude={"question_th"}),
+            "attempts": attempts,
+            "fact": self.facts[answer.evidence],
+        }, None
+
+    async def run(self, agents):
+        from agent_framework_orchestrations import GroupChatBuilder
+
+        from investment_chamber.workflows.group import Participant, history
+
+        flow = GroupChatBuilder(
+            participants=[Participant(r, agents[r], self) for r in ORDER],
+            selection_func=lambda state: ORDER[len(history(state.conversation))],
+            termination_condition=lambda msgs: len(history(msgs)) == len(ORDER),
+            max_rounds=len(ORDER),
+        ).build()
+        await flow.run(self.brief.key)
+        if tuple(x["role"] for x in self.log) != ORDER:
+            raise ValueError("Incomplete meeting")
+        return self.log
+
+
+async def run(brief, update=lambda *_: None):
+    from agent_framework import Agent
+
+    async with equity.local_client() as (client, model):
+        meeting = Session(brief, model, update)
+        agents = {
+            r: Agent(client=client, name=r, instructions=f"You are {ROLES[r]}. {SYSTEM}")
+            for r in ORDER
+        }
+        return await meeting.run(agents)

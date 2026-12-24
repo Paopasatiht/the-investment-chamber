@@ -1,0 +1,22 @@
+{
+  "NVDA-FY2025-Q4": {
+    "file": "NVDA-FY2025-Q4.json",
+    "released": "2025-02-26",
+    "sha256": "46ce20d90433c491dba7512ef2a09fd3b24c1f666b1212d3ba22c2659ee0969c"
+  },
+  "NVDA-FY2026-Q1": {
+    "file": "NVDA-FY2026-Q1.json",
+    "released": "2025-05-28",
+    "sha256": "ae2d002bb25eb9047325c6f5339db313bb49d199fad388b0c559dad14bc966c3"
+  },
+  "NVDA-FY2026-Q2": {
+    "file": "Q2.json",
+    "released": "2025-08-27",
+    "sha256": "c084a7aa32bc0c5bac7d24f369700b68a94a288f39798e1306526f3239dd0399"
+  },
+  "NVDA-FY2026-Q3": {
+    "file": "Q3.json",
+    "released": "2025-11-19",
+    "sha256": "2ff7c8b91d737213d19bda88fcdf54d3eb537a8b500f3dac45a1e8595e6d8e0f"
+  }
+}
