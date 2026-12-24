@@ -163,6 +163,7 @@ def group_room():
 
 (
     room_tab,
+    journal_tab,
     rolling_tab,
     guide_tab,
     archive_tab,
@@ -174,6 +175,7 @@ def group_room():
 ) = st.tabs(
     [
         "ห้องประชุม",
+        "Investment Journal",
         "Reflection ตามงวด",
         "ศัพท์ลงทุนฉบับภาพ",
         "วาระการประชุม",
@@ -182,8 +184,15 @@ def group_room():
         "บทเรียนและ Q4",
         "ตรวจหลักฐาน",
         "สคริปต์และ Prompt",
-    ]
+    ],
+    key="main_navigation",
+    on_change="rerun",
 )
+if journal_tab.open:
+    from investment_chamber.room.journal import show_journal
+
+    with journal_tab:
+        show_journal()
 with rolling_tab:
     reflection()
 with lesson_tab:
