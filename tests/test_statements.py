@@ -197,3 +197,110 @@ def test_sec_transport_no_retry_or_contact_in_errors(monkeypatch):
     with pytest.raises(ValueError, match="พักคำขอ"):
         f.company_facts(1, "test@example.org")
     assert len(sent) == 1
+
+
+def test_nvda_capex_stays_on_same_basis():
+    raw = fixture()
+    raw["cik"] = 1045810
+    tags = raw["facts"]["us-gaap"]
+    tags["PaymentsToAcquireProductiveAssets"] = tags.pop(
+        "PaymentsToAcquirePropertyPlantAndEquipment"
+    )
+    data = f.sec("NVDA-FY2024-Q2", raw, 1045810)
+    assert data["facts"]["free_cash_flow"]["value"] == 3
+    assert "ไม่มีตัวตน" in data["facts"]["capex"]["method"]
+    tags["PaymentsToAcquireProductiveAssets"]["units"]["USD"].pop(0)
+    assert "capex" not in f.sec("NVDA-FY2024-Q2", raw, 1045810)["facts"]
+
+
+def _html(*rows):
+    return ("<table>" + "".join(f"<tr><td>{r}</td></tr>" for r in rows) + "</table>").encode()
+
+
+def test_eps_period_and_reporting_basis():
+    from investment_chamber.tools.supplements import eps_from_exhibit
+
+    body = _html(
+        "Three Months Ended Year Ended",
+        "September 30, 2024 September 30, 2023",
+        "Net revenue $ 5 7",
+        "Net income $ 3 4",
+        "Earnings per share",
+        "Diluted $ 0.29 $ 1.00",
+    )
+    assert eps_from_exhibit(body, "2024-09-30", 5, 3) == 0.29
+    for bad in [
+        body.replace(b"Three", b"Twelve"),
+        body.replace(b"2024", b"2025"),
+        body.replace(b"Net income", b"Non-GAAP Net income"),
+        body.replace(b"$ 5", b"$ 6"),
+        body + body.replace(b"0.29", b"0.44"),
+    ]:
+        with pytest.raises(ValueError):
+            eps_from_exhibit(bad, "2024-09-30", 5, 3)
+
+
+def test_ibm_comparison_only():
+    from investment_chamber.tools.supplements import ibm_proxy
+
+    body = _html(
+        "Three Months Ended March 31,",
+        "(Dollars in millions except per share amounts) 2025 2024",
+        "Total revenue 14,541",
+        "Gross profit 8,031",
+        "Selling, general and administrative 4,886",
+        "Research and development 1,950",
+        "Intellectual property and custom development income ( 253 )",
+        "Other (income) and expense ( 165 )",
+        "Interest expense 455",
+        "Income from continuing operations before income taxes 1,158",
+    )
+    rev = {"end": "2025-03-31", "value": 14541}
+    assert ibm_proxy(body, rev, 8031)[0] == 1448
+    with pytest.raises(ValueError):
+        ibm_proxy(body.replace(b"1,158", b"1,999"), rev, 8031)
+
+
+def test_8k_cutoff_and_evidence():
+    from investment_chamber.tools.supplements import attach
+
+    data = f.sec("XYZ-FY2024-Q4", fixture(), 1)
+    ac = "0000000001-24-000005"
+    meta = {
+        "cik": 1,
+        "filings": {
+            "recent": {
+                "accessionNumber": [ac],
+                "filingDate": ["2024-11-02"],
+                "items": ["2.02"],
+                "form": ["8-K"],
+            }
+        },
+    }
+
+    def fetch(url):
+        if url.endswith(".json"):
+            import json
+
+            return json.dumps(meta).encode()
+        if url.endswith("-index.html"):
+            return b'<tr><td><a href="/Archives/edgar/data/1/000000000124000005/report.htm">report</a></td><td>EX-99.1</td></tr>'
+        return _html(
+            "Three Months Ended",
+            "September 30, 2024",
+            "Net revenue $ 5",
+            "Net income $ 2",
+            "Earnings per share",
+            "Diluted $ 0.25",
+        )
+
+    attach(data, 1, fetch)
+    assert "eps_gaap" not in data["facts"]
+    meta["filings"]["recent"]["filingDate"][0] = "2024-10-25"
+    data = f.sec("XYZ-FY2024-Q4", fixture(), 1)
+    attach(data, 1, fetch)
+    eps = st.validate(data)["facts"]["eps_gaap"]
+    assert eps["value"] == 0.25 and eps["accession"] == ac
+    eps["inputs"][0]["start"] = "2023-10-01"
+    with pytest.raises(ValueError):
+        st.validate(data)

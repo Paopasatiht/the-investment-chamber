@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import streamlit as st
 
 from investment_chamber.agents import ROLES
+from investment_chamber.room.metric_notes import show_notes
 from investment_chamber.workflows import rolling
 
 SEC_DB = Path("runs/journal-sec.db")
@@ -134,6 +135,7 @@ def detail(m, rows):
     <div style="font-size:1.5rem;line-height:1.4;font-weight:700;margin:8px 0">{escape(verdict)}</div>
     <div style="color:#e0e9ee">รันเมื่อ {day(m["stamp"])} เวลา {m["stamp"][11:]} น. · งบเผยแพร่ {day(src["released"])}</div></div>""")
     st.write("โจทย์ของทีม", m["brief"]["question"])
+    show_notes(src)
     rev = facts["revenue"]["value"]
     growth = facts.get("growth", {}).get("value")
     st.write(

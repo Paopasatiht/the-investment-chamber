@@ -1,7 +1,9 @@
 """Opt in explicitly. No mocks, no cache accepted, no production DB writes."""
 
 import asyncio
+import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -31,6 +33,17 @@ def test_live_financials(period, first, second, tmp_path, monkeypatch):
         data = rolling.source(key, online=True)
         assert data["provider"] == "SEC", data.get("fallback")
         assert data["facts"]["revenue"]["value"] == expected
+        expected_metrics = json.loads(Path(__file__).with_name("sec_reference.json").read_text())[
+            key
+        ]
+        for metric, reference in expected_metrics.items():
+            if metric == "proxy":
+                assert "operating_income" not in data["facts"]
+                fact = data["estimates"]["operating_income"]
+            else:
+                fact = data["facts"][metric]
+            assert fact["value"] == reference, (key, metric)
+            assert fact["inputs"] and fact["accession"] and fact["filed"]
         for fact in data["facts"].values():
             assert fact["inputs"] and fact["accession"] and fact["filed"]
             assert fact["ref"].startswith("https://www.sec.gov/Archives/")

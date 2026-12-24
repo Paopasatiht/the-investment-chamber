@@ -1,0 +1,112 @@
+{
+  "AAPL-FY2024-Q4": {
+    "revenue": 94930.0,
+    "gross_profit": 43879.0,
+    "operating_income": 29591.0,
+    "net_income_gaap": 14736.0,
+    "cash_from_operations": 26811.0,
+    "capex": 2908.0,
+    "gross_margin_gaap_pct": 46.22,
+    "free_cash_flow": 23903.0,
+    "eps_gaap": 0.97
+  },
+  "AAPL-FY2025-Q1": {
+    "revenue": 124300.0,
+    "gross_profit": 58275.0,
+    "operating_income": 42832.0,
+    "net_income_gaap": 36330.0,
+    "eps_gaap": 2.4,
+    "cash_from_operations": 29935.0,
+    "capex": 2940.0,
+    "gross_margin_gaap_pct": 46.88,
+    "free_cash_flow": 26995.0
+  },
+  "AMD-FY2024-Q3": {
+    "revenue": 6819.0,
+    "gross_profit": 3419.0,
+    "operating_income": 724.0,
+    "net_income_gaap": 771.0,
+    "eps_gaap": 0.47,
+    "cash_from_operations": 628.0,
+    "capex": 132.0,
+    "gross_margin_gaap_pct": 50.14,
+    "free_cash_flow": 496.0
+  },
+  "AMD-FY2024-Q4": {
+    "revenue": 7658.0,
+    "gross_profit": 3882.0,
+    "operating_income": 871.0,
+    "net_income_gaap": 482.0,
+    "cash_from_operations": 1299.0,
+    "capex": 208.0,
+    "gross_margin_gaap_pct": 50.69,
+    "free_cash_flow": 1091.0,
+    "eps_gaap": 0.29
+  },
+  "IBM-FY2025-Q1": {
+    "revenue": 14541.0,
+    "gross_profit": 8031.0,
+    "net_income_gaap": 1055.0,
+    "eps_gaap": 1.12,
+    "cash_from_operations": 4370.0,
+    "capex": 244.0,
+    "gross_margin_gaap_pct": 55.23,
+    "free_cash_flow": 4126.0,
+    "proxy": 1448.0
+  },
+  "IBM-FY2025-Q2": {
+    "revenue": 16977.0,
+    "gross_profit": 9977.0,
+    "net_income_gaap": 2194.0,
+    "eps_gaap": 2.31,
+    "cash_from_operations": 1701.0,
+    "capex": 210.0,
+    "gross_margin_gaap_pct": 58.77,
+    "free_cash_flow": 1491.0,
+    "proxy": 3068.0
+  },
+  "MSFT-FY2025-Q1": {
+    "revenue": 65585.0,
+    "gross_profit": 45486.0,
+    "operating_income": 30552.0,
+    "net_income_gaap": 24667.0,
+    "eps_gaap": 3.3,
+    "cash_from_operations": 34180.0,
+    "capex": 14923.0,
+    "gross_margin_gaap_pct": 69.35,
+    "free_cash_flow": 19257.0
+  },
+  "MSFT-FY2025-Q2": {
+    "revenue": 69632.0,
+    "gross_profit": 47833.0,
+    "operating_income": 31653.0,
+    "net_income_gaap": 24108.0,
+    "eps_gaap": 3.23,
+    "cash_from_operations": 22291.0,
+    "capex": 15804.0,
+    "gross_margin_gaap_pct": 68.69,
+    "free_cash_flow": 6487.0
+  },
+  "NVDA-FY2026-Q1": {
+    "revenue": 44062.0,
+    "gross_profit": 26668.0,
+    "operating_income": 21638.0,
+    "net_income_gaap": 18775.0,
+    "eps_gaap": 0.76,
+    "cash_from_operations": 27414.0,
+    "capex": 1227.0,
+    "gross_margin_gaap_pct": 60.52,
+    "free_cash_flow": 26187.0
+  },
+  "NVDA-FY2026-Q2": {
+    "revenue": 46743.0,
+    "gross_profit": 33853.0,
+    "operating_income": 28440.0,
+    "net_income_gaap": 26422.0,
+    "eps_gaap": 1.08,
+    "cash_from_operations": 15365.0,
+    "capex": 1895.0,
+    "gross_margin_gaap_pct": 72.42,
+    "free_cash_flow": 13470.0
+  }
+}

@@ -9,6 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 from investment_chamber.agents import ROLES
+from investment_chamber.room.metric_notes import show_notes
 from investment_chamber.tools import filings, statements
 from investment_chamber.workflows import periods as p
 from investment_chamber.workflows import rolling as r
@@ -282,6 +283,7 @@ def show_period():
 
 
 def sources(src):
+    show_notes(src)
     if src.get("fallback"):
         st.caption("ใช้ " + src["provider"] + " · " + " | ".join(src["fallback"]))
     if src.get("as_of"):

@@ -296,3 +296,12 @@ TIC_LIVE_MCP=1 uv run --no-sync pytest -x -s -q tests/test_live_financials.py -k
 ```
 
 ตัวเลขตรวจรายได้ในชุดทดสอบสด (ล้าน USD) ใช้ [NVIDIA](https://investor.nvidia.com/news/press-release-details/2025/NVIDIA-Announces-Financial-Results-for-Second-Quarter-Fiscal-2026/), [Apple Q4](https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf), [Apple Q1](https://www.apple.com/newsroom/pdfs/fy2025-q1/FY25_Q1_Consolidated_Financial_Statements.pdf), [Microsoft Q1](https://www.microsoft.com/en-us/Investor/earnings/FY-2025-Q1/press-release-webcast), [Microsoft Q2](https://www.microsoft.com/en-us/Investor/earnings/FY-2025-Q2/press-release-webcast), [AMD](https://ir.amd.com/news-events/press-releases/detail/1236/amd-reports-fourth-quarter-and-full-year-2024-financial-results), [IBM Q1](https://newsroom.ibm.com/2025-04-23-ibm-releases-first-quarter-results) และ [IBM Q2](https://newsroom.ibm.com/2025-07-23-IBM-RELEASES-SECOND-QUARTER-RESULTS) สำหรับเทียบผลเท่านั้น ไม่ใช้เป็นข้อมูลให้โมเดล
+
+### 07.5.6 · ตรวจตัวเลขจาก SEC
+
+เลือก **ห้องประชุม → ค้นงบตามคำถาม** แล้วเลือกค้น SEC เมื่อมีตัวเลือกใช้ชุดบทเรียนเดิม การเปิด Investment Journal จะแสดงหลักฐานเดิมของวาระที่ล็อกไว้ ให้ค้นงบใหม่เพื่อดูข้อมูลเพิ่มเติม
+
+- NVIDIA ใช้ยอดซื้ออุปกรณ์และสินทรัพย์ไม่มีตัวตนจาก PaymentsToAcquireProductiveAssets เมื่อไม่มีรายการซื้อ PP&E ที่ใช้ได้ หักยอดสะสมบนฐานเดียวกันเท่านั้น FCF ของระบบเท่ากับ CFO ลบ CapEx อาจต่างจากนิยามของบริษัท
+- หาก 10-K ไม่มี diluted EPS เฉพาะ Q4 ระบบตรวจ 8-K Item 2.02 และ Exhibit 99.1 ที่ยื่นไม่เกินวันยื่น 10-K ต้องเป็นตาราง GAAP ที่แสดงไตรมาสปัจจุบันก่อน วันสิ้นงวด รายได้และกำไรสุทธิต้องตรงกัน หากโครงสร้างไม่รองรับหรือข้อมูลกำกวม ระบบเว้นค่าไว้
+- หาก IBM ไม่มี operating income ใน 10-Q ระบบคำนวณค่าเปรียบเทียบจากกำไรขั้นต้น ลบ SG&A ลบ R&D บวกรายได้จากทรัพย์สินทางปัญญาและงานพัฒนาเฉพาะลูกค้า แล้วตรวจเทียบกับกำไรก่อนภาษี ค่าอยู่ใน estimates แยกจาก facts ที่ส่งให้ Agent
+- ชุดทดสอบสดตรวจ 9 ช่องต่อไตรมาสจาก tests/sec_reference.json รวม 88 ค่าจากงบหรือสูตรและ 2 ค่าประมาณ ใช้ TIC_LIVE_SEC=1 .venv/bin/python -m pytest -q tests/test_live_financials.py -k test_live_financials โดยตั้ง TIC_SEC_EMAIL ใน .env ก่อน

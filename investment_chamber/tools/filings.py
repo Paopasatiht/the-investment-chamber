@@ -338,7 +338,11 @@ def fetch(key, contact="", upload=None, *, as_of=None, local=None):
             if len(ids) != 1:
                 raise ValueError("SEC/MCP ไม่ยืนยัน CIK") from exc
             cik = ids.pop()
-        return sec(key, company_facts(cik, contact), cik, as_of=instant)
+        from investment_chamber.tools.supplements import attach
+
+        data = sec(key, company_facts(cik, contact), cik, as_of=instant)
+        attach(data, cik, lambda url: download(url, contact))
+        return data
 
     providers = [Provider("SEC", edgar)]
     if symbol in IR:

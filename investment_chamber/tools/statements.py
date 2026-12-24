@@ -28,7 +28,7 @@ class Input(BaseModel):
     ref: HttpUrl
     filed: date
     accession: str = Field(pattern=r"^\d{10}-\d{2}-\d{6}$")
-    form: Literal["10-Q", "10-K"]
+    form: Literal["10-Q", "10-K", "8-K"]
     start: date
     end: date
     tag: str
@@ -90,8 +90,23 @@ def validate(data, as_of=None):
     symbol, year, q = data["key"].rsplit("-", 2)
     if data["facts"]["revenue"]["value"] <= 0:
         raise ValueError("รายได้ไม่ถูกต้อง")
-    for field, fact in data["facts"].items():
+    estimates = data.get("estimates", {})
+    if estimates.keys() & data["facts"].keys():
+        raise ValueError("ค่าประมาณซ้ำกับรายการจริง")
+    for field, fact in {**data["facts"], **estimates}.items():
         m = Metric.model_validate(fact)
+        if any(i.form == "8-K" for i in m.inputs) and not (
+            field == "eps_gaap"
+            and q == "Q4"
+            and len(m.inputs) == 1
+            and m.inputs[0].value == m.value
+            and m.inputs[0].start == m.start
+            and m.inputs[0].end == m.end
+            and m.unit == m.inputs[0].unit == "USD/shares"
+            and m.start
+            and m.start.isoformat() == data["facts"]["revenue"]["start"]
+        ):
+            raise ValueError("8-K ผิดงวดหรือผิดรายการ")
         period = (
             f"{symbol}-FY{int(year[2:]) - 1}-{q}" if field == "revenue_prior_year" else data["key"]
         )
@@ -205,6 +220,8 @@ def quarter(tags, cik, symbol, year, q, instant):
     previous = original(q - 1) if q > 1 else None
     facts = {}
     for field, names in TAGS.items():
+        if field == "capex" and cik == 1045810:
+            names = (*names, "PaymentsToAcquireProductiveAssets")
         for tag in names:
             rows = [
                 r
@@ -242,6 +259,8 @@ def quarter(tags, cik, symbol, year, q, instant):
                 method = f"{tag} · YTD Q{q} − YTD Q{q - 1}"
             else:
                 continue
+            if tag == "PaymentsToAcquireProductiveAssets":
+                method += " · รวมสินทรัพย์ไม่มีตัวตน"
             eps = field == "eps_gaap"
             facts[field] = Metric(
                 value=value if eps else value / 1e6,
