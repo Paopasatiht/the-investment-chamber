@@ -270,6 +270,10 @@ class Team:
         return record
 
 
+def instructions(role):
+    return f"You are {ROLES[role]}. Only use the given Q2 inputs. Do not use hindsight or actual future data. Return JSON only."
+
+
 async def run(log, update=lambda *_: None):
     from agent_framework import Agent
 
@@ -279,7 +283,7 @@ async def run(log, update=lambda *_: None):
             role: Agent(
                 client=client,
                 name=role,
-                instructions=f"You are {ROLES[role]}. Only use the given Q2 inputs. Do not use hindsight or actual future data. Return JSON only.",
+                instructions=instructions(role),
             )
             for role in ORDER
         }

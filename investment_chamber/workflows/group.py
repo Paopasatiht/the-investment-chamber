@@ -16,6 +16,7 @@ from agent_framework_orchestrations import (
 )
 
 from investment_chamber.agents import ROLES, closing, committee, equity
+from investment_chamber.agents.instructions import instructions
 from investment_chamber.agents.intake import Review, assess
 from investment_chamber.schemas.contracts import Context, Recall
 from investment_chamber.tools.packet import read
@@ -141,17 +142,6 @@ class Meeting:
             json.dumps(self.log, ensure_ascii=False, indent=2), encoding="utf8"
         )
         return folder
-
-
-def instructions(role):
-    if role == "equity":
-        prompts = Path(__file__).resolve().parents[1] / "prompts"
-        return (
-            (prompts / "equity.md").read_text()
-            + "\nOnly for the post-challenge schema: "
-            + (prompts / "research.md").read_text()
-        )
-    return f"You are the {ROLES[role]} at an investment committee. Use only the supplied Q2 data and validated discussion. Return just the required JSON. No trading advice. Respect the task and enum meanings exactly."
 
 
 async def run(review: Review, *, approved: bool, update=lambda role, log: None):

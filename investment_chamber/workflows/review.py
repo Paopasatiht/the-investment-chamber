@@ -189,11 +189,7 @@ class Review:
         if role != ORDER[len(previous)]:
             raise ValueError("Out of order")
         checks = {k: r["status"] for k, r in self.rows.items()}
-        task = (
-            "Audit all comparisons and return the six status codes. Quant is a benchmark, not a prediction."
-            if role == "quant"
-            else "Confirm your status and ask one concise Thai question to investigate the result. No numbers, no claims or recommendations."
-        )
+        task = task_for(role)
         prompt = {
             "task": task,
             "role": role,
@@ -294,6 +290,18 @@ def load(key):
     return dict(data, reviewed_utc=stamp)
 
 
+def instructions(role):
+    return f"You are {ROLES[role]}. Validate using only supplied evidence. Return JSON only."
+
+
+def task_for(role):
+    return (
+        "Audit all comparisons and return the six status codes. Quant is a benchmark, not a prediction."
+        if role == "quant"
+        else "Confirm your status and ask one concise Thai question to investigate the result. No numbers, no claims or recommendations."
+    )
+
+
 async def run(key, update=lambda *_: None):
     from agent_framework import Agent
 
@@ -303,7 +311,7 @@ async def run(key, update=lambda *_: None):
             r: Agent(
                 client=client,
                 name=r,
-                instructions=f"You are {ROLES[r]}. Validate using only supplied evidence. Return JSON only.",
+                instructions=instructions(r),
             )
             for r in ORDER
         }

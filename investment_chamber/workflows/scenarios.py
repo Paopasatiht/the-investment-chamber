@@ -319,6 +319,10 @@ def load(key):
     return dict(record, locked_utc=stamp)
 
 
+def instructions(role):
+    return f"You are {ROLES[role]}. Only use supplied facts as of Q3 FY26. Never use Q4 actuals. Return JSON only. lesson_th: one short Thai sentence about your Q3 error or limitation. change_th: one short Thai sentence on how it changes Q4 assumptions. Write natural Thai only. No numbers in lesson_th or change_th, no claims of causation or unsupported events. Emphasize methods, conditional assumptions and uncertainty. No unsupported causes, invented events or jargon. Arrays are numbers in Bear,Base,Bull order."
+
+
 async def run(key, update=lambda *_: None):
     from agent_framework import Agent
 
@@ -328,7 +332,7 @@ async def run(key, update=lambda *_: None):
             r: Agent(
                 client=client,
                 name=r,
-                instructions=f"You are {ROLES[r]}. Only use supplied facts as of Q3 FY26. Never use Q4 actuals. Return JSON only. lesson_th: one short Thai sentence about your Q3 error or limitation. change_th: one short Thai sentence on how it changes Q4 assumptions. Write natural Thai only. No numbers in lesson_th or change_th, no claims of causation or unsupported events. Emphasize methods, conditional assumptions and uncertainty. No unsupported causes, invented events or jargon. Arrays are numbers in Bear,Base,Bull order.",
+                instructions=instructions(r),
             )
             for r in ORDER
         }

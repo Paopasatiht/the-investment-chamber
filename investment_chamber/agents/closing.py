@@ -11,6 +11,8 @@ from investment_chamber.agents.committee import CASH, DC, EPS, EST, EX, GROWTH, 
 from investment_chamber.schemas import contracts as c
 from investment_chamber.tools.packet import read
 
+CHECK_ANSWER = "Check the requested metric against Q2. Return exactly the verified calculator fields, in percentage units for comparison."
+CHECK_COVERAGE = "Compare the confirmed question with the proposed answer. List ONLY requested topics still missing. h20 includes the adjusted EPS comparison. Do not add eps unless separately requested. Never repeat already_answered. If an explicitly requested detail cannot be determined from these topics, put the missing detail in Thai in unsupported, otherwise use an empty string."
 SUGGESTIONS = (
     "ถ้าตัดผลกลับสำรอง H20 ออก EPS ยังสูงกว่าคาดกี่ดอลลาร์และกี่เปอร์เซ็นต์?",
     "EPS แบบ non-GAAP ที่รายงานสูงกว่าประมาณการกี่เปอร์เซ็นต์?",
@@ -138,7 +140,7 @@ async def supplement(agent, role, context, recall):
                     "question": context.question,
                     "task": recall.claim,
                     "facts": {k: v.value for k, v in request.facts.items()},
-                    "instruction": "Check the requested metric against Q2. Return exactly the verified calculator fields, in percentage units for comparison.",
+                    "instruction": CHECK_ANSWER,
                     "calculator": expected.model_dump(),
                 },
                 attempts,
@@ -182,7 +184,7 @@ async def check(agent, event, history, context):
         "candidate": candidate.claim,
         "already_answered": list(extras),
         "topics": {k: v[1] for k, v in TOPICS.items()},
-        "instruction": "Compare the confirmed question with the proposed answer. List ONLY requested topics still missing. h20 includes the adjusted EPS comparison. Do not add eps unless separately requested. Never repeat already_answered. If an explicitly requested detail cannot be determined from these topics, put the missing detail in Thai in unsupported, otherwise use an empty string.",
+        "instruction": CHECK_COVERAGE,
     }
     for _ in range(3):
         try:
