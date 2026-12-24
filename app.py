@@ -7,6 +7,7 @@ from investment_chamber.observability import turn_counts
 from investment_chamber.room import archive, show, show_group
 from investment_chamber.room.guide import show_guide
 from investment_chamber.room.review_view import show_review
+from investment_chamber.room.scenario_view import show_scenarios
 from investment_chamber.room.team_view import show_team
 from investment_chamber.tools.packet import calculate
 from investment_chamber.workflows.debate import run
@@ -157,9 +158,11 @@ def group_room():
     return log, folder
 
 
-room_tab, guide_tab, archive_tab, team_tab, review_tab = st.tabs(
-    ["ห้องประชุม", "ศัพท์ลงทุนฉบับภาพ", "วาระการประชุม", "Team Forecast", "ตรวจการบ้าน Q3"]
+room_tab, guide_tab, archive_tab, team_tab, review_tab, scenario_tab = st.tabs(
+    ["ห้องประชุม", "ศัพท์ลงทุนฉบับภาพ", "วาระการประชุม", "Team Forecast", "ตรวจการบ้าน Q3", "บทเรียนและ Q4"]
 )
+with scenario_tab:
+    show_scenarios()
 with review_tab:
     show_review()
 with team_tab:

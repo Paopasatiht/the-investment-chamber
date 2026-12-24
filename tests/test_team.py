@@ -111,6 +111,62 @@ def test_team(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         review.Review(key, "offline", lambda *_: None)
 
+    from investment_chamber.workflows import scenarios as sc
+
+    decisions = {
+        "macro": {"dc_growth_pct": [10, 15.61, 22]},
+        "equity": {"non_gaap_margin_pct": [74.5, 75, 75.5]},
+        "risk": {"china_h20_usd_m": [0, 150, 800]},
+        "quant": {"guide_low_usd_m": 63700, "guide_high_usd_m": 66300},
+        "manager": {"other_growth_pct": [0, 5, 12]},
+        "chair": {"decision": "hold_other_flat", "monitor_th": "ตรวจยอดขาย"},
+    }
+
+    class FakeScenario:
+        async def run(self, text, options):
+            p = json.loads(text)
+            role = p["role"]
+            assert p["your_Q3_review"] == rows[role]
+            if role == "chair":
+                assert p["proposed"][1]["total_usd_m"] == 65291
+                assert "risk" in p["prior_Q4_proposals"]
+            return SimpleNamespace(
+                text=json.dumps(
+                    {"lesson_th": "บทเรียน", "change_th": "ปรับสมมติฐาน", **decisions[role]}
+                )
+            )
+
+    previous = review.path(key).read_bytes()
+    session = sc.Session(key, "offline", lambda *_: None)
+    asyncio.run(session.run({r: FakeScenario() for r in sc.ORDER}))
+    locked = sc.load(key)
+    assert [v["total_usd_m"] for v in locked["scenarios"]] == [62128, 65001, 68273]
+    assert previous == review.path(key).read_bytes()
+    with pytest.raises(FileExistsError):
+        sc.Session(key, "offline", lambda *_: None)
+
+
+def test_scenario_checks(tmp_path, monkeypatch):
+    from investment_chamber.workflows import scenarios as sc
+
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError):
+        sc.Session("NVDA-Q2-" + "b" * 32, "offline", None)
+    with pytest.raises(ValueError):
+        sc.validate(
+            "macro",
+            {"dc_growth_pct": [28, 35, 42]},
+            {"dc_growth_to_reach_guide_if_other_flat_pct": 15.61},
+        )
+    with pytest.raises(ValueError):
+        sc.validate("risk", {"china_h20_usd_m": [150, 0, 800]}, {})
+    with pytest.raises(ValueError):
+        sc.validate(
+            "quant",
+            {"guide_low_usd_m": 63, "guide_high_usd_m": 66},
+            {"Q4_guide_mid_usd_m": 65000, "guide_band_pct": 2},
+        )
+
 
 def test_q3_boundaries(monkeypatch):
     from investment_chamber.workflows import review
