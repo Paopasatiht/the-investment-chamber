@@ -124,14 +124,28 @@ def test_group_review(tmp_path, monkeypatch):
     async def scripted(agent, schema, payload, attempts):
         prompts.append(deepcopy(payload))
         attempts.append({})
+        if schema is p.debate.Opening:
+            return schema(
+                status="ready", order="quant-macro-equity", answer_th="รายได้งวดถัดไปเป็นโจทย์ของทีม"
+            )
+        if schema is p.debate.Assignment:
+            return schema(macro="ตรวจภาพธุรกิจ", quant="ตรวจอัตราเติบโต", equity="ตรวจผลกำไร")
+        if issubclass(schema, p.debate.Route):
+            return schema(
+                coverage="complete",
+                next_speaker="close" if payload["completed_rounds"] else "manager",
+                answer_th="ตรวจฐานรายได้",
+            )
         extras = (
             {"scenario": "middle"}
-            if schema is p.Proposal
+            if issubclass(schema, p.Proposal)
             else {"decision": "accept"}
-            if schema is p.Vote
+            if issubclass(schema, p.Vote)
             else {}
         )
-        return schema(question_th="ตรวจอะไรเพิ่ม", evidence=payload["allowed"][0], **extras)
+        return schema(
+            answer_th="รายได้งวดนี้ใช้เป็นฐานของกรณีจำลองได้", evidence=payload["allowed"][0], **extras
+        )
 
     monkeypatch.setattr(p, "ask", scripted)
 
@@ -139,17 +153,19 @@ def test_group_review(tmp_path, monkeypatch):
         b = p.Brief(key=key, topics=["forecast"], question="คาดรายได้")
         src = r.source(key)
         lesson = r.memory(src)
-        session = p.Session(b, "scripted", lambda *_: None, src, lesson)
+        session = p.Session(b, "scripted", lambda *_: None, src, lesson, min_rounds=1)
         log = asyncio.run(session.run(dict.fromkeys(p.ORDER)))
         return r.save(b, src, log, lesson)
 
     mid = meet("NVDA-FY2025-Q4")
-    assert len(prompts) == 6 and "44062" not in json.dumps(prompts)
+    assert len(prompts) == 12 and "44062" not in json.dumps(prompts)
+    assert all(prompt["investor_question"] == "คาดรายได้" for prompt in prompts)
+    assert prompts[-1]["previous"][0]["output"]["answer_th"].startswith("รายได้")
     result = r.check(mid, r.source("NVDA-FY2026-Q1"))
     assert set(result["lessons"]) == set(p.ORDER)
     second = meet("NVDA-FY2026-Q1")
-    assert len(prompts) == 12
-    assert all("role_lesson" in x for x in prompts[6:])
+    assert len(prompts) == 24
+    assert all("role_lesson" in x for x in prompts[13:])
     row = r.records()[second]
     assert row["target"] == "NVDA-FY2026-Q2" and row["lesson"]["meeting"] == mid
     assert set(row["scenarios_usd_m"]) == {"Bear", "Base", "Bull"}

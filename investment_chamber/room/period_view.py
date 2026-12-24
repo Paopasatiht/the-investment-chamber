@@ -9,9 +9,12 @@ from pathlib import Path
 import streamlit as st
 
 from investment_chamber.agents import ROLES
+from investment_chamber.room import conversation, data_first, journal, workspace
 from investment_chamber.room.metric_notes import show_notes
 from investment_chamber.tools import filings, statements
+from investment_chamber.workflows import period_debate as debate
 from investment_chamber.workflows import periods as p
+from investment_chamber.workflows import quarter_shelf
 from investment_chamber.workflows import rolling as r
 
 EXAMPLES = (
@@ -20,16 +23,6 @@ EXAMPLES = (
     "NVDA Q2 FY26 ดู Data Center กับอัตรากำไร",
     "NVIDIA Q3 FY2026 สรุปงบและคาดการณ์ไตรมาสถัดไป",
 )
-METRICS = {
-    "revenue": ["revenue", "revenue_prior_year", "growth"],
-    "eps": ["eps_gaap", "eps_non_gaap"],
-    "margin": ["gross_margin_non_gaap_pct"],
-    "dc": ["data_center_revenue_rounded", "data_center_growth_yoy_pct"],
-    "net": ["net_income_gaap"],
-    "cash": ["cash_from_operations", "capex", "free_cash_flow"],
-    "profit": ["gross_profit", "operating_income"],
-    "forecast": ["next_quarter_revenue_guide_mid", "guide_range_pct"],
-}
 DB = Path("runs/periods.db")
 
 
@@ -65,44 +58,22 @@ def archive():
     if data["source"] != p.catalog().get(b.key):
         st.warning("เวอร์ชันเอกสารเปลี่ยนแล้ว")
         return
-    st.text(b.question)
     report(b, data["turns"])
 
 
-def report(b, log, src=None, download_key="period_json"):
-    facts = src["facts"] if src else p.load(b.key)
-    st.subheader(b.key + " · " + log[0]["model"])
-    for k in dict.fromkeys(k for topic in b.topics for k in METRICS[topic]):
-        if k == "gross_margin_non_gaap_pct" and k not in facts and "gross_margin_gaap_pct" in facts:
-            k = "gross_margin_gaap_pct"
-        if src and src.get("baseline") and k in METRICS["forecast"]:
-            continue
-        if k not in facts:
-            st.warning(p.FIELDS[k] + " · ไม่มีในชุดข้อมูลนี้")
-        else:
-            f = facts[k]
-            st.markdown(f"{p.display(k, f['value'])} · [งบต้นทาง]({f['ref']})")
-    if "revenue" in b.topics:
-        st.caption("การเติบโต = (รายได้งวดนี้ ÷ รายได้งวดเดียวกันปีก่อน − 1) × 100")
-    if "forecast" in b.topics:
-        lo, mid, hi = src["levels"] if src else p.bounds(facts)
-        proposed = log[-2]["output"]["scenario"]
-        choice = {"lower": lo, "middle": mid, "upper": hi, "defer": None}[proposed]
-        label = "แบบฝึก ±10% จากรายได้งวดนี้" if src and src.get("baseline") else "กรอบบริษัท"
-        st.write(
-            f"{p.next_key(b.key)} · {label} · Bear {lo:,} / Base {mid:,} / Bull {hi:,} ล้านดอลลาร์"
-        )
-        if choice is None or log[-1]["output"]["decision"] == "defer":
-            st.warning("ทีมขอข้อมูลเพิ่มก่อนเลือกตัวเลข")
-        else:
-            st.info(f"มติจำลอง · {choice:,} ล้านดอลลาร์ จากกรอบที่แสดงด้านบน")
-    st.caption("ตัวเลขมาจากเอกสารหรือสูตร ส่วนคำถามของโมเดลยังต้องตรวจหลักฐาน")
-    for t in log:
-        k = t["output"]["evidence"]
-        f = facts[k]
-        with st.container(border=True):
-            st.markdown(f"**{ROLES[t['role']]}** · [{p.display(k, f['value'])}]({f['ref']})")
-            st.text(t["point"])
+def report(b, log, src=None, download_key="period_json", *, show_thread=True):
+    if not src:
+        src = r.archive_source(b.key)
+        if "forecast" in b.topics:
+            src["levels"] = p.bounds(src["facts"])
+    pred = r.choice(log, src) if "forecast" in b.topics else None
+    if show_thread:
+        st.html(conversation.thread(b.model_dump(), src, log, finished=True, pred=pred))
+        conversation.history_questions(log)
+    download(b, log, download_key)
+
+
+def download(b, log, download_key="period_json"):
     st.download_button(
         "เก็บบันทึก JSON",
         json.dumps(log, ensure_ascii=False, indent=2),
@@ -112,28 +83,39 @@ def report(b, log, src=None, download_key="period_json"):
     )
 
 
+def forecast_prompt(key, *, growth=False):
+    symbol, year, q = filings.split(key)
+    prior = f"Q{q - 1 if q > 1 else 4} FY{year - (q == 1)}"
+    topic = "รายได้โตเท่าไรเมื่อเทียบกับปีก่อน และ" if growth else ""
+    return f"ใช้ {prior} คาด Q{q} FY{year}", f"{symbol} {prior} {topic}คาดการณ์รายได้ไตรมาสถัดไป"
+
+
 def show_period():
-    st.subheader("อยากให้ทีมเปิดงบงวดไหนครับ?")
-    st.caption("ค้นงบสหรัฐตามปีบัญชี · SEC EDGAR / Investor Relations / เอกสารที่เก็บไว้")
+    state = st.session_state
 
     def fill(example):
-        st.session_state.period_query = example
+        state.pop("checked_brief", None)
+        if example:
+            st.toast("ใส่ร่างคำถามแล้ว • แก้ไขก่อนกดตรวจโจทย์ได้", icon=":material/edit_note:")
+        state.period_query = example
+        state.draft_question = example
+        state.pop("roll_result", None)
+        state.pop("fetched", None)
+        state.pop("missing_period", None)
 
-    cols = st.columns(2)
-    for i, s in enumerate(EXAMPLES):
-        cols[i % 2].button(s, key=f"period_example_{i}", on_click=fill, args=(s,), width="stretch")
-    text = st.text_input(
-        "คำถามถึง IC Chair",
-        placeholder="เช่น NVDA Q1 FY2026 รายได้โตเท่าไร",
-        key="period_query",
-        max_chars=500,
-    )
-    with st.popover("การเชื่อมต่อ SEC และไฟล์ Company Facts"):
+    if "period_query" not in state:
+        state.period_query = state.get("draft_question", "")
+    with st.container(key="agent_panel"):
+        team = workspace.TeamPanel()
+    shelf_area = st.container()
+    composer_area = st.container()
+    controls = st.container(horizontal=True, vertical_alignment="center")
+    with controls.popover("แหล่งข้อมูล", icon=":material/tune:"):
         st.caption("ส่งอีเมลเป็น User-Agent เฉพาะตอนดึง SEC · ไม่เก็บลงฐานข้อมูลหรือส่งให้โมเดล")
         contact = st.text_input("อีเมลติดต่อสำหรับ SEC", type="password").strip()
         upload = st.file_uploader("SEC Company Facts JSON · ใช้เพื่ออ่านตัวเลขเท่านั้น", type="json")
         contact = filings.email(contact)
-        online = st.checkbox("ค้น SEC ก่อนใช้ชุดบทเรียน", value=bool(contact))
+        online = st.checkbox("ค้น SEC ก่อนใช้ข้อมูลในเครื่อง", value=bool(contact))
         as_of = (
             st.text_input(
                 "จำกัดหลักฐานถึงเวลา ISO 8601 (ไม่บังคับ)", placeholder="2025-02-01T09:00:00+07:00"
@@ -154,12 +136,66 @@ def show_period():
                     st.info("ไม่พบเอกสาร")
             except ValueError as e:
                 st.warning(str(e))
+    with shelf_area:
+        packet = data_first.show(contact, online, as_of, upload)
+    picked = packet["key"] if packet else None
+    with composer_area:
+        with st.container(key="composer", gap="small"):
+            if not state.period_query.strip():
+                st.caption(
+                    f"ถามทีมเรื่อง {picked} • พิมพ์เฉพาะคำถาม หรือเลือกร่างด้านล่างเพื่อแก้ไข"
+                    if picked
+                    else "หรือพิมพ์หุ้น ไตรมาส ปีบัญชี และคำถามได้เลย"
+                )
+            entry, send = st.columns([4.5, 1], vertical_alignment="center")
+            text = entry.text_input(
+                "คำถามถึง IC Chair",
+                placeholder="รายได้โตเท่าไร และไตรมาสหน้าจะเป็นอย่างไร"
+                if picked
+                else "เช่น NVDA Q2 FY2026 รายได้โตแค่ไหน",
+                key="period_query",
+                max_chars=500,
+                label_visibility="collapsed",
+            )
+            state.draft_question = text
+            submit = send.button("ตรวจโจทย์", key="check_brief", type="primary", width="stretch")
+            feedback = st.container()
+            if not text.strip():
+                with st.container(horizontal=True, key="examples"):
+                    examples = (
+                        data_first.drafts(packet)
+                        if packet
+                        else dict(
+                            zip(
+                                ["คาดรายได้ NVIDIA", "รายได้ Apple", "ดู Data Center", "สรุปงบ NVIDIA"],
+                                EXAMPLES,
+                                strict=True,
+                            )
+                        )
+                    )
+                    for i, (label, s) in enumerate(examples.items()):
+                        st.button(
+                            label, key=f"period_example_{i}", on_click=fill, args=(s,), help=s
+                        )
+        text = data_first.scope(text, picked)
+        controls = st.container(horizontal=True, vertical_alignment="center")
+    signature = (text, picked, online, as_of, upload.file_id if upload else None)
+    if state.get("checked_brief") != signature:
+        state.pop("checked_brief", None)
+    if text.strip():
+        controls.button("ถามใหม่", on_click=fill, args=("",), type="tertiary", icon=":material/add:")
+    if submit and not text.strip():
+        feedback.warning(
+            "ยังไม่มีคำถาม • พิมพ์เองหรือเลือกร่างด้านล่าง แล้วกดตรวจโจทย์", icon=":material/edit:"
+        )
     if text.strip():
         try:
             if (
                 re.search("รอบก่อน|ครั้งก่อน|previous|last", text, re.IGNORECASE)
                 and "forecast" in text.lower()
             ):
+                if submit:
+                    st.toast("ตรวจโจทย์แล้ว • กำลังค้นคำคาดรอบก่อน", icon=":material/history:")
                 symbol = p.symbol_for(text.upper())
                 for mid, row in r.records().items():
                     if row["forecast"] is not None and filings.split(row["target"])[0] == symbol:
@@ -174,7 +210,7 @@ def show_period():
                             ):
                                 st.info("ผลจริงยังไม่เผยแพร่ ณ เวลาที่เลือก")
                                 return
-                        review_item(mid, row, contact, as_of)
+                        review_item(mid, row, contact, as_of, team=team)
                         return
                 st.info("ไม่มีคำคาดที่ล็อกไว้สำหรับ " + symbol)
                 return
@@ -186,7 +222,12 @@ def show_period():
                     keys = p.comparison(text)
                     b = None if keys else p.resolve(text.strip(), online=True)
                     candidate = keys[0] if keys else b.key
-                    if contact and filings.split(candidate)[0] not in filings.KNOWN and not upload:
+                    if (
+                        candidate != picked
+                        and contact
+                        and filings.split(candidate)[0] not in filings.KNOWN
+                        and not upload
+                    ):
                         raise ValueError("ตรวจชื่อบริษัทหรือ ticker กับทะเบียน SEC ก่อนค้นงบ")
                 except ValueError:
                     if not contact or not st.button("ค้นชื่อบริษัทจาก SEC"):
@@ -195,10 +236,21 @@ def show_period():
                     b = None if keys else p.resolve(text.strip(), online=True, contact=contact)
                     st.session_state.resolved_period = (text, keys, b)
             if keys:
+                if submit:
+                    feedback.info(
+                        f"อ่านโจทย์ได้แล้ว · {keys[0]} เทียบกับ {keys[1]} · กดเปรียบเทียบงบทางการเพื่อดูตัวเลข",
+                        icon=":material/compare_arrows:",
+                    )
                 if st.button("เปรียบเทียบงบทางการ", type="primary"):
-                    left, right = [
-                        r.source(key, contact, online=online, as_of=as_of) for key in keys
-                    ]
+                    try:
+                        left, right = [
+                            r.source(key, contact, online=online, as_of=as_of) for key in keys
+                        ]
+                    except ValueError:
+                        raise
+                    except Exception:  # noqa: BLE001
+                        st.error("ยังเปรียบเทียบไม่ได้ ตรวจการเชื่อมต่อและแหล่งข้อมูลของทั้งสองงวด")
+                        return
                     for data in (left, right):
                         st.write(data["key"])
                         sources(data)
@@ -210,74 +262,259 @@ def show_period():
                             )
                 return
         except ValueError as e:
-            st.warning(str(e))
+            feedback.warning(f"ยังตรวจไม่ผ่าน · {e}", icon=":material/error_outline:")
+            if submit:
+                st.toast("แก้คำถามตามคำแนะนำก่อนเริ่มประชุม", icon=":material/edit:")
             return
-        st.markdown(f"**งบต้นทาง · {b.key}**")
-        if "forecast" in b.topics:
-            st.write("งวดที่ต้องการคาด · " + p.next_key(b.key))
+        if picked and b.key != picked:
+            st.info(f"คำถามระบุงบ {b.key} ต่างจากกล่องที่เลือกไว้ ระบบจะค้นตามงวดที่พิมพ์ กรุณาตรวจงบก่อนยืนยัน")
+            packet = None
+        target = " → " + p.next_key(b.key) if "forecast" in b.topics else ""
+        if not submit and "checked_brief" not in state:
+            controls.markdown(f"**{b.key}{target}**")
+        topics = {
+            "revenue": "รายได้",
+            "cash": "กระแสเงินสด",
+            "eps": "กำไรต่อหุ้น",
+            "net": "กำไรสุทธิ",
+            "margin": "อัตรากำไร",
+            "profit": "กำไรจากธุรกิจ",
+            "dc": "Data Center",
+            "forecast": "คาดรายได้",
+        }
+        summary = " · ".join(topics[t] for t in b.topics)
+        if submit:
+            state.checked_brief = signature
+        checked = state.get("checked_brief") == signature
+        if not checked:
+            feedback.caption("✎  ร่างคำถาม · กดตรวจโจทย์เพื่อยืนยันขอบเขตก่อนส่งให้ทีม")
+            controls.caption(summary)
         local = b.key in p.catalog() and not online and upload is None
         token = (b.key, online, as_of, upload.file_id if upload else None)
-        if local or st.button("ค้นงบทางการ", type="primary"):
-            try:
-                with st.spinner("ตรวจวันประกาศและปีบัญชี"):
-                    data = r.source(
-                        b.key,
-                        contact,
-                        upload.getvalue() if upload else None,
-                        online=online,
-                        as_of=as_of,
-                    )
-                    st.session_state.fetched = (token, data)
-            except Exception as exc:  # noqa: BLE001
-                st.session_state.pop("fetched", None)
-                st.error(
-                    str(exc)
-                    if type(exc) is ValueError
-                    else "อ่านเอกสารไม่สำเร็จ โปรดตรวจไฟล์และการเชื่อมต่อ"
+        forecast = "forecast" in b.topics
+        if forecast and not checked:
+            st.write(
+                f"ทีมจะใช้งบจริง **{journal.period(b.key)}** ของ **{filings.split(b.key)[0]}** เพื่อคาดรายได้ **{journal.period(p.next_key(b.key))}**"
+            )
+        if state.get("missing_period", (None,))[0] != (token, text):
+            state.pop("missing_period", None)
+        search = False
+        current = state.get("fetched")
+        if not current or current[0] != token:
+            if packet and checked:
+                with st.spinner("ตรวจหลักฐานของงวดที่เลือก"):
+                    try:
+                        src = quarter_shelf.selected(packet, contact if online else "")
+                    except (ValueError, KeyError, TypeError, OSError):
+                        feedback.error("ตรวจหลักฐานงวดนี้ไม่ผ่าน กรุณากดดึงงบใหม่")
+                        return
+                    state.fetched = (token, src)
+            if packet and not checked:
+                return
+            pending = None
+            if submit and "missing_period" in state:
+                st.toast("ยังไม่พบงบของงวดที่เลือก • ลองเปลี่ยนงวดหรือค้นงบอีกครั้ง", icon=":material/info:")
+            if checked and not local and not packet and "missing_period" not in state:
+                if submit:
+                    st.toast("อ่านโจทย์ได้แล้ว • กดค้นงบทางการเพื่อยืนยันข้อมูล", icon=":material/search:")
+                pending = feedback.empty()
+                pending.info(
+                    f"อ่านโจทย์ได้แล้ว · ต้องค้นงบ {b.key} ก่อนเริ่มประชุม", icon=":material/search:"
                 )
+            search = not packet and (
+                (local and checked) or (not local and st.button("ค้นงบทางการ", type="primary"))
+            )
+            if search:
+                if pending is not None:
+                    pending.empty()
+                state.checked_brief = signature
+                checked = True
+                try:
+                    state.pop("missing_period", None)
+                    with st.spinner("ตรวจวันประกาศและปีบัญชี"):
+                        data = r.source(
+                            b.key,
+                            contact,
+                            upload.getvalue() if upload else None,
+                            online=online,
+                            as_of=as_of,
+                        )
+                        st.session_state.fetched = (token, data)
+                except Exception as exc:  # noqa: BLE001
+                    st.session_state.pop("fetched", None)
+                    if (
+                        type(exc) is ValueError
+                        and "ไม่พบรายได้งวดนี้ใน 10-Q หรือ 10-K" in str(exc)
+                        and not upload
+                    ):
+                        state.missing_period = ((token, text), str(exc))
+                    else:
+                        st.error(
+                            str(exc)
+                            if type(exc) is ValueError
+                            else "อ่านเอกสารไม่สำเร็จ โปรดตรวจไฟล์และการเชื่อมต่อ"
+                        )
+                        return
+            if "missing_period" in state:
+                period = journal.period(b.key)
+                feedback.warning(
+                    f"ยังไม่พบรายได้จริงของ {period} ในเอกสารที่ใช้ได้ ณ เวลาที่เลือก จึงยังไม่เริ่มประชุม"
+                )
+                if (
+                    forecast
+                    and set(b.topics) <= {"forecast", "revenue"}
+                    and re.search("ถัดไป|ไตรมาสหน้า|next quarter", text, re.IGNORECASE)
+                ):
+                    label, prompt = forecast_prompt(b.key, growth="revenue" in b.topics)
+                    st.write(
+                        f"ต้องการคาดรายได้ **{period}** เองใช่ไหม? เลือกใช้งบก่อนหน้าหนึ่งไตรมาส แล้วตรวจคำถามอีกครั้ง"
+                    )
+                    st.button(
+                        label,
+                        key="retarget_forecast",
+                        on_click=fill,
+                        args=(prompt,),
+                        type="primary",
+                    )
+                with st.expander("รายละเอียดการค้นงบ"):
+                    st.text(state.missing_period[1])
                 return
         current = st.session_state.get("fetched")
         if not current or current[0] != token:
             return
+        if not checked:
+            return
         src = current[1]
-        sources(src)
-        for k in p.FIELDS:
-            if k in src["facts"]:
-                st.write(p.display(k, src["facts"][k]["value"]))
+        with st.expander(
+            f"ดูงบ · {src['company']} · ประกาศ {src['released']} · {src['method'].replace('ชุดบทเรียน', 'งบในเครื่อง')}"
+        ):
+            sources(src)
+            for k in p.FIELDS:
+                if k in src["facts"]:
+                    st.write(p.display(k, src["facts"][k]["value"]))
         if "นำเข้า" in src["method"]:
             st.warning("ตรวจรูปแบบไฟล์แล้ว ยังไม่ยืนยันที่มาทางออนไลน์ จึงไม่ใช้ล็อกคำคาด")
             return
         lesson = r.memory(src)
         if lesson:
             st.info(
-                f"ใช้บทเรียนครั้งที่ {lesson['meeting']} · คาด {lesson['forecast_usd_m']:,} จริง {lesson['actual_usd_m']:,} ล้านดอลลาร์ · คลาดเคลื่อน {lesson['abs_error_pct']}%"
+                f"ใช้ผลตรวจวาระที่ {lesson['meeting']} · คาด {lesson['forecast_usd_m']:,} จริง {lesson['actual_usd_m']:,} ล้านดอลลาร์ · คลาดเคลื่อน {lesson['abs_error_pct']}%"
             )
-        if src.get("baseline") and "forecast" in b.topics:
-            st.caption(
-                "ไม่มี Guidance ในชุดนี้ กรอบจำลอง = รายได้ล่าสุด −10% / เท่าเดิม / +10% เป็นแบบฝึกที่กำหนดเอง"
-            )
-        if st.button("ยืนยันงวดและเริ่มประชุม 6 Agents", type="primary"):
-            progress = st.empty()
 
-            def update(role, log):
-                if role:
-                    progress.warning(f"{len(log) + 1}/6 · {ROLES[role]} กำลังอ่าน {b.key}")
-
-            try:
-                log = asyncio.run(p.run(b, update, source=src, lesson=lesson))
-                mid = r.save(b, src, log, lesson)
-                st.session_state.roll_result = (b, token, mid)
-            except Exception as exc:  # noqa: BLE001
-                st.error(f"บันทึกไม่สำเร็จ ({type(exc).__name__}) ตรวจ Qwen4 และหลักฐาน")
+        result = state.get("roll_result")
+        if not result or result[:2] != (b, token):
+            if submit or search or state.get("chair_signature") != signature:
+                state.pop("chair_agenda", None)
+                state.chair_signature = signature
+                team.update("chair", [])
+                try:
+                    with feedback.container(), st.spinner("IC Chair กำลังทวนโจทย์และจัดลำดับผู้พูด…"):
+                        state.chair_agenda = asyncio.run(p.intake(b))
+                except debate.Clarification as exc:
+                    state.chair_note = str(exc)
+                except Exception as exc:  # noqa: BLE001
+                    team.draw(failed=True)
+                    feedback.error(
+                        f"IC Chair ยังตรวจโจทย์ไม่ได้ ({type(exc).__name__}) ตรวจ Qwen4 แล้วกดตรวจโจทย์อีกครั้ง"
+                    )
+                    state.pop("chair_signature", None)
+                    return
+                team.update(None, [])
+            agenda = state.get("chair_agenda")
+            if not agenda:
+                feedback.warning("IC Chair ขอข้อมูลเพิ่ม · " + state.chair_note)
                 return
-            finally:
-                progress.empty()
-        result = st.session_state.get("roll_result")
-        if result and result[:2] == (b, token):
-            item = r.records()[result[2]]
-            report(b, item["turns"], item["source"])
+            if submit or search:
+                st.toast("ตรวจโจทย์ผ่านแล้ว • รอคุณยืนยันเริ่มประชุม", icon=":material/check_circle:")
+            ready = feedback.empty()
+            with ready.container(), st.container(key="brief_ready"):
+                symbol = filings.split(b.key)[0]
+                scope = f"{symbol} · {journal.period(b.key)}"
+                if forecast:
+                    scope += f" → คาดรายได้ {journal.period(p.next_key(b.key))}"
+                st.html(
+                    f'<div role="status" aria-live="polite" class="tic-verified"><span>✓</span><div><strong>ตรวจโจทย์ผ่านแล้ว</strong><div>{scope}</div></div></div>'
+                )
+                st.write("**IC Chair**")
+                st.text(agenda["output"]["answer_th"])
+                st.caption(
+                    "ลำดับทีมวิเคราะห์ · "
+                    + " → ".join(ROLES[k] for k in agenda["output"]["order"].split("-"))
+                )
+                st.write("ทีมจะตรวจ " + summary)
+                if forecast and src.get("baseline"):
+                    st.caption("ไม่มีกรอบจากบริษัท · ใช้กรณีจำลองรายได้งวดนี้ ±10%")
+                minimum = st.radio(
+                    "จำนวนรอบอภิปรายขั้นต่ำ",
+                    tuple(range(1, debate.LIMIT + 1)),
+                    index=debate.DEFAULT_ROUNDS - 1,
+                    format_func=lambda n: "อัตโนมัติ" if n == 1 else f"{n} รอบ",
+                    horizontal=True,
+                    key="debate_minimum",
+                    help="ประธานทบทวนหลัง Risk ตรวจทุกครั้ง อัตโนมัติให้ทบทวนอย่างน้อยหนึ่งรอบ สูงสุดสามรอบ",
+                )
+                st.caption("ประธานเลือกคนชี้แจงได้สูงสุด 3 รอบ • ยังไม่ได้เริ่มประชุม")
+                start = st.button(
+                    "ยืนยันงวดและเริ่มประชุม 6 Agents",
+                    type="primary",
+                    width="stretch",
+                    key="start_reviewed",
+                    icon=":material/play_arrow:",
+                )
+            if not start:
+                return
+            ready.empty()
+            team.start_thread(ready, b, src)
+            try:
+                with st.spinner("Qwen4 กำลังทำงาน • รอจนบันทึกแล้วจึงเปลี่ยนแท็บ…", show_time=True):
+                    log = asyncio.run(
+                        p.run(
+                            b,
+                            team.update,
+                            source=src,
+                            lesson=lesson,
+                            agenda=agenda,
+                            min_rounds=minimum,
+                        )
+                    )
+                    mid = r.save(b, src, log, lesson)
+                state.roll_result = (b, token, mid)
+                result = state.roll_result
+            except Exception as exc:  # noqa: BLE001
+                team.draw(failed=True)
+                where = (
+                    ROLES[team.active]
+                    if team.active
+                    else (
+                        "การบันทึก"
+                        if team.turns and debate.kind(team.turns[-1]) == "Close"
+                        else "การเชื่อมต่อ"
+                    )
+                )
+                st.error(
+                    f"หยุดที่ {where} ({type(exc).__name__}) · ยังไม่มีมติที่บันทึก ตรวจ Qwen4 พอร์ต 8080 และหลักฐานก่อนลองใหม่"
+                )
+                st.button("กลับไปยืนยันงวดอีกครั้ง")
+                return
+        if submit and result[:2] == (b, token):
+            st.toast("วาระนี้มีมติแล้ว • แสดงผลเดิม", icon=":material/check_circle:")
+        mid = result[2]
+        rows = journal.read_rows(r.DB)
+        item = next((m for m in rows if m["mid"] == mid), None)
+        if item is None:
+            st.warning("ไม่พบวาระที่บันทึกไว้ กรุณาตรวจ Investment Journal")
+            return
+        team.saved(item["turns"])
+        feedback.html(
+            conversation.thread(
+                item["brief"], item["source"], item["turns"], finished=True, pred=item["forecast"]
+            )
+        )
+        feedback.caption(f"บันทึกวาระ #{mid} ใน Investment Journal แล้ว")
+        journal.detail(item, rows, show_thread=False)
+        download(b, item["turns"])
     else:
-        st.caption("ตัวอย่างงบในเครื่อง · " + " · ".join(p.catalog()))
+        workspace.recent()
         if DB.exists() and st.checkbox("ดูประวัติการประชุมตามงวด"):
             archive()
 
@@ -290,7 +527,9 @@ def sources(src):
         st.caption("เวลาจำลอง " + src["as_of"])
         with st.expander("ที่มา หน่วย และวิธีคำนวณรายตัว"):
             st.json(src["facts"])
-    st.write(f"{src['company']} · ประกาศ {src['released']} · {src['method']}")
+    st.write(
+        f"{src['company']} · ประกาศ {src['released']} · {src['method'].replace('ชุดบทเรียน', 'งบในเครื่อง')}"
+    )
     st.markdown(
         f"[เอกสารต้นทาง]({src['ref']})"
         + "".join(f" · [อ้างอิง {i}]({url})" for i, url in enumerate(src["additional"], 1))
@@ -314,7 +553,7 @@ def reflection():
     review_item(mid, rows[mid])
 
 
-def review_item(mid, item, contact=None, as_of=None):
+def review_item(mid, item, contact=None, as_of=None, *, team=None):
     src = item["source"]
     sources(src)
     if item["forecast"] is None:
@@ -352,12 +591,18 @@ def review_item(mid, item, contact=None, as_of=None):
                     memory = r.memory(actual)
                     if not memory or memory["meeting"] != mid:
                         raise ValueError("กรุณาเลือกผลตรวจล่าสุดของงวดนี้")
+                    if team is None:
+                        team = workspace.TeamPanel()
+                    team.start_thread(st.empty(), brief, actual)
                     with st.spinner("ทบทวนผลจริงและกรณี Bear / Base / Bull"):
-                        turns = asyncio.run(p.run(brief, source=actual, lesson=memory))
+                        turns = asyncio.run(p.run(brief, team.update, source=actual, lesson=memory))
                         next_id = r.save(brief, actual, turns, memory)
+                    team.saved(turns)
                     st.success(f"บันทึกวาระ {next_id} แล้ว")
                     report(brief, turns, actual, download_key=f"next_{next_id}")
                 except Exception as exc:  # noqa: BLE001
+                    if team is not None:
+                        team.draw(failed=True)
                     st.error(
                         str(exc) if type(exc) is ValueError else "ตรวจการเชื่อมต่อ Qwen และหลักฐาน"
                     )
@@ -372,11 +617,12 @@ def review_item(mid, item, contact=None, as_of=None):
                 + " จะรับผลตรวจล่าสุดของหุ้นและงวดนี้ โดยไม่สรุปสาเหตุจากตัวเลขเดียว"
             )
     if item["lesson"]:
-        st.caption("ใช้บทเรียนจากวาระ " + str(item["lesson"]["meeting"]))
-    with st.popover("เปิดรายงานและหลักฐานเดิม"):
+        st.caption("ใช้ผลตรวจจากวาระ " + str(item["lesson"]["meeting"]))
+    with st.popover("เปิดรายงานและหลักฐานเดิม" if contact is not None else "ดาวน์โหลดบันทึกเดิม"):
         report(
             p.Brief.model_validate(item["brief"]),
             item["turns"],
             src,
             download_key="review_json" if contact is None else "query_review_json",
+            show_thread=contact is not None,
         )

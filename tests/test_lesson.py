@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from streamlit.testing.v1 import AppTest
 
 from investment_chamber.agents import ROLES, committee, intake
@@ -35,8 +33,8 @@ def test_teaching_templates(tmp_path, monkeypatch):
 
 def test_lesson_switch(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    app = AppTest.from_file(
-        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
+    app = AppTest.from_string(
+        "from investment_chamber.room.lesson import show_lesson; show_lesson()", default_timeout=15
     ).run()
     app.selectbox(key="lesson_stage").select(3).run()
     app.selectbox(key="lesson_role").select("risk").run()

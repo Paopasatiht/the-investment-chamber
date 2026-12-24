@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from investment_chamber.tools import filings, statements
+from investment_chamber.workflows import period_debate as debate
 from investment_chamber.workflows import periods as p
 
 DB = Path("runs/rolling.db")
@@ -39,6 +40,10 @@ def source(key, contact="", upload=None, *, online=False, as_of=None):
         if local:
             options["local"] = lambda: archive_source(key)
         data = filings.fetch(key, contact, upload, **options)
+    return prepare(data, as_of=as_of)
+
+
+def prepare(data, *, as_of=None):
     facts = data["facts"]
     # Fix the historical simulation to the first safe day, even when fetched today.
     statements.validate(statements.enrich(data), as_of)
@@ -88,14 +93,18 @@ def connect():
 
 
 def choice(log, src):
-    proposed = log[-2]["output"].get("scenario", "defer")
+    proposed = debate.proposal(log) or "defer"
     if proposed == "defer" or log[-1]["output"].get("decision") != "accept":
         return None
     return src["levels"][["lower", "middle", "upper"].index(proposed)]
 
 
 def save(brief, src, log, lesson=None):
-    if src["key"] != brief.key or tuple(t["role"] for t in log) != p.ORDER:
+    if log and debate.kind(log[0]) == "Opening":
+        debate.validate(log)
+    elif tuple(t["role"] for t in log) != p.ORDER:
+        raise ValueError("Incomplete meeting")
+    if src["key"] != brief.key:
         raise ValueError("Incomplete meeting")
     statements.validate(src)
     if "นำเข้า" in src["method"] or (lesson and lesson != memory(src)):

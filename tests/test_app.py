@@ -5,12 +5,11 @@ from streamlit.testing.v1 import AppTest
 
 def test_replay():
     app = AppTest.from_file(
-        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
+        str(Path(__file__).resolve().parent / "q2_fixture.py"), default_timeout=15
     ).run()
-    app.segmented_control[0].set_value("ซ้อมสอน").run()
     for index, steps in enumerate([10, 8]):
         app.radio[0].set_value(app.radio[0].options[index]).run()
-        app.button[0].click().run()
+        next(b for b in app.button if b.label == "เปิดบันทึกการประชุม").click().run()
         assert not app.exception
         assert len(app.expander) == steps
         assert app.metric[0].value == "6"

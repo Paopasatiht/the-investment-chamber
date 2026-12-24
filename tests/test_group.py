@@ -149,11 +149,12 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
 
     monkeypatch.setattr(group, "run", discuss)
     app = AppTest.from_file(
-        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
+        str(Path(__file__).resolve().parent / "q2_fixture.py"), default_timeout=15
     ).run()
-    app.segmented_control[0].set_value("บทเรียน Q2 · 6 Agents").run()
+    app.session_state["group_mode"] = True
+    app.run()
     assert not calls and len(app.button) == 4
-    app.button[0].click().run()
+    app.button(key="suggest_0").click().run()
     assert not calls and not app.session_state["dialogue"] and not app.exception
     app.chat_input[0].set_value("ดู NVIDIA").run()
     assert not calls and not any("ยืนยัน" in b.label for b in app.button)
@@ -166,7 +167,7 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
     assert calls == [revised]
     assert not app.error and not app.exception
     assert len(app.session_state["group_result"][0]) == 12
-    app.button[1].click().run()
+    next(b for b in app.button if b.label == "เปิดบันทึกการประชุม").click().run()
     assert len(app.expander) == 12 and len(calls) == 1
     app.toggle[0].set_value(True).run()
     next(b for b in app.button if b.label == "เทียบคำคาดที่ล็อกไว้กับงบ Q3").click().run()

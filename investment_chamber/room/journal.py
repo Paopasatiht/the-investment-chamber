@@ -10,8 +10,9 @@ from urllib.parse import urlsplit
 
 import streamlit as st
 
-from investment_chamber.agents import ROLES
+from investment_chamber.room import conversation
 from investment_chamber.room.metric_notes import show_notes
+from investment_chamber.workflows import period_debate as debate
 from investment_chamber.workflows import rolling
 
 SEC_DB = Path("runs/journal-sec.db")
@@ -119,7 +120,7 @@ def chair_panel(m):
     from investment_chamber.workflows import executive, periods
 
     turns = m["turns"]
-    if len(turns) != 6:
+    if len(turns) < 6:
         return
     src = m["source"]
     inputs = executive.packet(m["brief"], src, turns)
@@ -162,7 +163,7 @@ def chair_panel(m):
             st.caption(f"สรุปย้อนหลัง · {origin} · ไม่ใช่ถ้อยคำที่ประธานบันทึกตอนลงมติ")
         else:
             st.caption("บันทึกตอนปิดประชุม · ข้อวิเคราะห์ของ AI อิงข้อมูลที่ทีมเห็นในรอบนี้")
-        proposed = turns[-2]["output"].get("scenario")
+        proposed = debate.proposal(turns)
         if inputs["outcome"] != "analysis":
             scenario = {"upper": "Bull", "middle": "Base", "lower": "Bear", "defer": "ชะลอ"}.get(
                 proposed, "ไม่ระบุ"
@@ -189,35 +190,32 @@ def chair_panel(m):
             st.caption(f"จุดตรวจรายได้ {period(m['target'])} · {amount(m['forecast'])} ล้านดอลลาร์สหรัฐ")
 
 
-def detail(m, rows):
+def detail(m, rows, *, show_thread=True):
     src = m["source"]
     facts = src["facts"]
     target = period(m["target"])
     pred = m["forecast"]
     chair = m["turns"][-1]["output"]
     accepted = pred is not None
-    verdict = (
-        f"ทีมคาดรายได้ {target} ที่ {amount(pred)} ล้านดอลลาร์"
-        if accepted
-        else f"ทีมยังไม่สรุปตัวเลขรายได้ {target}"
-        if "forecast" in m["brief"]["topics"]
-        else "วาระวิเคราะห์งบ"
-    )
-    title = f"{NAMES.get(m['ticker'], m['ticker'])} · {period(src['key'])}"
-    st.html(f"""<div style="background:#112f40;border-radius:16px;padding:22px;color:#fff">
-    <div style="color:#9be3d5;font-weight:600">{escape(title)} · วาระ #{m["mid"]}</div>
-    <div style="font-size:1.5rem;line-height:1.4;font-weight:700;margin:8px 0">{escape(verdict)}</div>
-    <div style="color:#e0e9ee">รันเมื่อ {day(m["stamp"])} เวลา {m["stamp"][11:]} น. · งบเผยแพร่ {day(src["released"])}</div></div>""")
-    st.write("โจทย์ของทีม", m["brief"]["question"])
+    if show_thread:
+        title = f"{NAMES.get(m['ticker'], m['ticker'])} · {period(src['key'])}"
+        st.markdown(f"**{escape(title)} · วาระ #{m['mid']}**")
+        st.caption(
+            f"รันเมื่อ {day(m['stamp'])} เวลา {m['stamp'][11:]} น. · งบเผยแพร่ {day(src['released'])}"
+        )
+        st.html(conversation.thread(m["brief"], src, m["turns"], finished=True, pred=pred))
+    conversation.history_questions(m["turns"])
+    if m.get("group") == "ห้องประชุมหลัก" and accepted:
+        from investment_chamber.room.period_view import review_item
+
+        with st.expander("ตรวจผลจริงและทบทวนคำคาด · " + target):
+            review_item(m["mid"], m)
     chair_panel(m)
-    show_notes(src)
+    with st.expander("รายละเอียดงบและวิธีคำนวณ"):
+        show_notes(src)
+        link("เอกสารงบต้นทาง", src.get("ref"))
+        st.caption(src.get("method", ""))
     rev = facts["revenue"]["value"]
-    growth = facts.get("growth", {}).get("value")
-    st.write(
-        f"รายได้งวดนี้ **{amount(rev)} ล้านดอลลาร์**"
-        + (f" · {growth:+.2f}% เทียบปีก่อน" if growth is not None else "")
-    )
-    link("เอกสารงบต้นทาง", src.get("ref"))
     left, right = st.columns(2)
     with left.container(border=True):
         st.markdown("#### ครั้งก่อนคาดไว้แค่ไหน")
@@ -241,8 +239,6 @@ def detail(m, rows):
         else:
             st.write("ยังไม่มีตัวเลขที่ล็อกไว้สำหรับวัดความคลาดเคลื่อน")
         st.caption(WATCH.get(chair.get("evidence"), "ติดตามรายได้งวดถัดไปเทียบกับงวดนี้"))
-        st.write("ประเด็นจาก IC Chair")
-        st.text(m["turns"][-1]["point"])
     if m.get("scenarios_usd_m"):
         with st.container(border=True):
             guide = facts.get("next_quarter_revenue_guide_mid")
@@ -261,21 +257,6 @@ def detail(m, rows):
             actual = m["review"]["actual"]
             compare(pred, actual["facts"]["revenue"]["value"])
             link("งบที่ใช้ตรวจคำคาด", actual.get("ref"))
-    with st.expander("คำถามและหลักฐานจากทีม · " + str(len(m["turns"])) + " บทบาท"):
-        st.caption("คำถามดิบจากโมเดล อาจมีสมมติฐานที่ยังไม่ได้ยืนยัน")
-        for t in m["turns"]:
-            o = t["output"]
-            st.markdown(
-                "**" + ROLES[t["role"]] + "** · " + o.get("scenario", o.get("decision", ""))
-            )
-            st.text(t["point"])
-            key = o.get("evidence")
-            f = facts.get(key, {})
-            if f:
-                link(
-                    f"{FIELDS.get(key, key)} · {amount(f['value'])} {f.get('unit', '')}",
-                    f.get("ref"),
-                )
     with st.expander("ตัวเลขและที่มาของวาระนี้"):
         st.dataframe(
             [
@@ -293,48 +274,53 @@ def detail(m, rows):
         )
 
 
-@st.fragment
+def history():
+    rows = []
+    for group, path in [("ห้องประชุมหลัก", rolling.DB), ("รอบทดสอบ SEC", SEC_DB)]:
+        rows.extend(dict(m, group=group) for m in read_rows(path))
+    return sorted(rows, key=lambda m: (m["stamp"], m["mid"]), reverse=True)
+
+
 def show_journal():
-    st.subheader("บันทึกมติห้องประชุม")
-    st.caption("เวลาไทย · เปิดวาระที่บันทึกแล้วโดยไม่เรียกโมเดลซ้ำ")
-    c1, c2, c3, c4 = st.columns(4)
-    sources = {"ห้องประชุมหลัก": rolling.DB}
-    if SEC_DB.is_file():
-        sources = {"รอบทดสอบ SEC": SEC_DB, **sources}
-    group = c1.selectbox("ชุดการประชุม", list(sources), key="journal_group")
+    st.subheader("มติและผลย้อนหลัง")
     try:
-        rows = read_rows(sources[group])
+        rows = history()
     except (sqlite3.Error, ValueError, KeyError):
-        st.warning("อ่านประวัติชุดนี้ไม่ได้ โปรดตรวจฐานข้อมูล")
+        st.warning("อ่านประวัติไม่ได้ โปรดตรวจฐานข้อมูล")
         return
     if not rows:
-        st.info("ยังไม่มีวาระในชุดนี้ เริ่มจากห้องประชุม → ค้นงบตามคำถาม")
+        st.info("ยังไม่มีมติที่บันทึกไว้ เริ่มจากแท็บห้องประชุม แล้วระบุหุ้นและไตรมาส")
         return
+    st.caption("เรียงจากครั้งล่าสุด · เวลาไทย · เปิดดูได้โดยไม่ต้องรันโมเดลซ้ำ")
+    c2, c3, c4 = st.columns([1, 1, 2])
     symbols = list(dict.fromkeys(m["ticker"] for m in rows))
     sym = c2.selectbox(
-        "หุ้น",
-        symbols,
-        format_func=lambda x: f"{NAMES[x]} · {x}" if x in NAMES else x,
-        key=f"journal_stock_{group}",
+        "หุ้น", symbols, format_func=lambda x: f"{NAMES[x]} · {x}" if x in NAMES else x
     )
     matches = [m for m in rows if m["ticker"] == sym]
     days = list(dict.fromkeys(m["stamp"][:10] for m in matches))
-    pick = c3.selectbox("วันที่รัน", days, format_func=day, key=f"journal_day_{group}_{sym}")
-    runs = {m["mid"]: m for m in matches if m["stamp"][:10] == pick}
-    mid = c4.selectbox(
-        "รอบที่รัน",
-        list(runs),
-        format_func=lambda i: (
-            f"{runs[i]['stamp'][11:]} · #{i}" + (" ล่าสุด" if i == matches[0]["mid"] else "")
-        ),
-        key=f"journal_run_{group}_{sym}_{pick}",
-    )
-    detail(runs[mid], matches)
+    pick = c3.selectbox("วันที่รัน", days, format_func=day, key=f"journal_day_{sym}")
+    runs = {}
+    for m in matches:
+        if m["stamp"][:10] == pick:
+            ident = m["mid"]
+            if ident in runs:
+                ident = -ident
+            runs[ident] = m
+
+    def label(i):
+        m = runs[i]
+        return f"{m['stamp'][11:]} · {period(m['source']['key'])} · #{m['mid']} · {m['group']}"
+
+    mid = c4.selectbox("รอบที่รัน", list(runs), format_func=label, key=f"journal_run_{sym}_{pick}")
+    selected = runs[mid]
+    detail(selected, [m for m in matches if m["group"] == selected["group"]])
     with st.expander(f"ประวัติ {sym} · {len(matches)} วาระ"):
         st.dataframe(
             [
                 {
                     "วาระ": m["mid"],
+                    "ชุด": m["group"],
                     "เวลาไทย": m["stamp"],
                     "งบ": period(m["source"]["key"]),
                     "งวดเป้าหมาย": period(m["target"]),
@@ -346,7 +332,7 @@ def show_journal():
             ],
             hide_index=True,
         )
-    if sources[group] == SEC_DB and CHECKS.is_file():
+    if selected["group"] == "รอบทดสอบ SEC" and CHECKS.is_file():
         with st.expander("ตารางตรวจงบ SEC · ชุดตรวจย้อนหลัง 10 งวด"):
             st.caption(
                 "ล้านดอลลาร์ ยกเว้น GM (%) และ EPS (ดอลลาร์ต่อหุ้น) · ค่าประมาณกำไรดำเนินงาน IBM แยกจากงบที่บริษัทแจ้ง"
