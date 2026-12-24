@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
+from investment_chamber.agents import research
 from investment_chamber.schemas.contracts import EQUITY_KEYS as KEYS
 from investment_chamber.schemas.contracts import (
     EquityBlocked,
@@ -19,6 +20,7 @@ from investment_chamber.schemas.contracts import (
     EquityOut,
     EquitySuccess,
 )
+from investment_chamber.schemas.research import ResearchDraft, ResearchSuccess
 from investment_chamber.tools.packet import packet
 
 FOLLOW_UP = {
@@ -50,9 +52,9 @@ def inputs(q):
     return {k: src["facts"][k] for k in KEYS}
 
 
-def validate(raw, q, facts) -> EquityDraft:
+def validate(raw, q, facts, schema=EquityDraft) -> EquityDraft:
     try:
-        d = EquityDraft.model_validate_json(raw)
+        d = schema.model_validate_json(raw)
     except ValidationError as exc:
         if all(error["loc"][:1] == ("evidence",) for error in exc.errors()):
             raise Rejected("evidence", "Use exactly four input evidence keys.") from exc
@@ -85,7 +87,13 @@ def render(d: EquityDraft) -> EquityOut:
     )
 
 
-async def analyze(agent, q, facts) -> EquitySuccess | EquityBlocked:
+async def analyze(agent, q, facts, *, committee=False) -> EquitySuccess | EquityBlocked:
+    schema = EquityDraft
+    if committee:
+        if q != "Q2":
+            raise ValueError("Committee research supports Q2 only")
+        facts = {**facts, **research.supplement()}
+        schema = ResearchDraft
     values = {k: v["value"] for k, v in facts.items()}
     eps_delta = Decimal(str(values["eps_non_gaap"])) - Decimal(str(values["adjusted_eps_estimate"]))
     prompt = json.dumps(
@@ -101,13 +109,13 @@ async def analyze(agent, q, facts) -> EquitySuccess | EquityBlocked:
     )
     options = {
         "temperature": 0.0,
-        "max_tokens": 320,
+        "max_tokens": 512 if committee else 320,
         "response_format": {
             "type": "json_schema",
             "json_schema": {
                 "name": "equity_review",
                 "strict": True,
-                "schema": EquityDraft.model_json_schema(),
+                "schema": schema.model_json_schema(),
             },
         },
     }
@@ -119,22 +127,26 @@ async def analyze(agent, q, facts) -> EquitySuccess | EquityBlocked:
         attempt = {"seconds": round(time.monotonic() - start, 3)}
         history.append(attempt)
         try:
-            draft = validate(response.text, q, facts)
+            draft = validate(response.text, q, facts, schema)
         except Rejected as err:
             attempt.update(rejected=err.layer, reason=str(err))
             feedback = "\nPrevious validation failed. " + str(err)
             continue
         attempt["accepted"] = True
-        return EquitySuccess(
+        report = render(draft)
+        if committee:
+            report = research.build(draft, facts, report)
+        success = ResearchSuccess if committee else EquitySuccess
+        return success(
             attempts=history,
             draft=draft,
-            report=render(draft),
+            report=report,
             sources={k: v["ref"] for k, v in facts.items()},
         )
     return EquityBlocked(attempts=history)
 
 
-async def run(q):
+async def run(q, *, committee=False):
     import httpx
     from agent_framework import Agent
     from agent_framework.openai import OpenAIChatCompletionClient
@@ -169,18 +181,52 @@ async def run(q):
         instructions = (Path(__file__).resolve().parents[1] / "prompts/equity.md").read_text(
             encoding="utf8"
         )
+        if committee:
+            instructions += "\n" + (
+                Path(__file__).resolve().parents[1] / "prompts/research.md"
+            ).read_text(encoding="utf8")
         agent = Agent(client=client, name="EquityAnalyst", instructions=instructions)
-        result = await analyze(agent, q, facts)
+        result = await analyze(agent, q, facts, committee=committee)
         return {"model": Path(model).name, "quarter": q, **result.model_dump()}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--quarter", choices=["Q2", "Q3"], default="Q2")
+    parser.add_argument(
+        "--committee", action="store_true", help="Q2 post-challenge analysis and forecast lock"
+    )
     args = parser.parse_args()
-    result = asyncio.run(run(args.quarter))
+    if args.committee and args.quarter != "Q2":
+        parser.error("--committee requires Q2")
+    if args.committee and Path("runs/equity-Q2.db").exists():
+        parser.error(
+            "Q2 already recorded. View the locked report in Streamlit or run in a fresh directory."
+        )
+    result = asyncio.run(run(args.quarter, committee=args.committee))
     output = json.dumps(result, ensure_ascii=False, indent=2)
     Path("runs").mkdir(exist_ok=True)
-    Path(f"runs/equity-{args.quarter}.json").write_text(output + "\n", encoding="utf8")
+    name = f"equity-{args.quarter}"
+    if args.committee:
+        import sqlite3
+        from contextlib import closing
+
+        from investment_chamber.workflows.equity_review import lock
+
+        name += "-committee"
+        if result["status"] == "validated":
+            memo = ResearchSuccess.model_validate(
+                {k: v for k, v in result.items() if k not in ("model", "quarter")}
+            )
+            try:
+                with closing(sqlite3.connect("runs/equity-Q2.db")) as db:
+                    lock(db, memo)
+            except sqlite3.IntegrityError:
+                parser.error(
+                    "Q2 locked. Existing report preserved. Use a separate run directory for a new meeting."
+                )
+        else:
+            name += "-blocked"
+    Path(f"runs/{name}.json").write_text(output + "\n", encoding="utf8")
     print(output)
     raise SystemExit(int(result["status"] != "validated"))
