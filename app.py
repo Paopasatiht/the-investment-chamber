@@ -5,6 +5,7 @@ import streamlit as st
 from investment_chamber.agents import ROLES
 from investment_chamber.observability import turn_counts
 from investment_chamber.room import archive, show, show_group
+from investment_chamber.room.audit_view import show_audit
 from investment_chamber.room.guide import show_guide
 from investment_chamber.room.review_view import show_review
 from investment_chamber.room.scenario_view import show_scenarios
@@ -158,9 +159,19 @@ def group_room():
     return log, folder
 
 
-room_tab, guide_tab, archive_tab, team_tab, review_tab, scenario_tab = st.tabs(
-    ["ห้องประชุม", "ศัพท์ลงทุนฉบับภาพ", "วาระการประชุม", "Team Forecast", "ตรวจการบ้าน Q3", "บทเรียนและ Q4"]
+room_tab, guide_tab, archive_tab, team_tab, review_tab, scenario_tab, audit_tab = st.tabs(
+    [
+        "ห้องประชุม",
+        "ศัพท์ลงทุนฉบับภาพ",
+        "วาระการประชุม",
+        "Team Forecast",
+        "ตรวจการบ้าน Q3",
+        "บทเรียนและ Q4",
+        "ตรวจหลักฐาน",
+    ]
 )
+with audit_tab:
+    show_audit()
 with scenario_tab:
     show_scenarios()
 with review_tab:

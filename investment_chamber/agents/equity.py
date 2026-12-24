@@ -95,6 +95,11 @@ async def analyze(
     if committee:
         if q != "Q2":
             raise ValueError("Committee research supports Q2 only")
+        if facts != inputs("Q2"):
+            raise ValueError("Unapproved research input")
+        # Only this call locks an Equity forecast. Keep free-form chat in the discussion stage.
+        question = None
+        discussion = None
         facts = {**facts, **research.supplement()}
         schema = ResearchDraft
     values = {k: v["value"] for k, v in facts.items()}
@@ -135,7 +140,7 @@ async def analyze(
             draft = validate(response.text, q, facts, schema)
         except Rejected as err:
             attempt.update(rejected=err.layer, reason=str(err))
-            feedback = "\nPrevious validation failed. " + str(err)
+            feedback = "\nPrevious validation failed. " + (err.layer if committee else str(err))
             continue
         attempt["accepted"] = True
         report = render(draft)

@@ -61,8 +61,13 @@ async def ask(agent, schema, payload, attempts):
         },
     }
     start = time.monotonic()
-    raw = await agent.run(json.dumps(payload, ensure_ascii=False), options=options)
+    import hashlib
+
+    text = json.dumps(payload, ensure_ascii=False)
+    raw = await agent.run(text, options=options)
     attempts.append({"seconds": round(time.monotonic() - start, 3), "accepted": False})
+    if schema.__module__.endswith((".team", ".scenarios")):
+        attempts[-1]["input_sha256"] = hashlib.sha256(text.encode()).hexdigest()
     return schema.model_validate_json(raw.text)
 
 

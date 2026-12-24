@@ -15,6 +15,10 @@ def report(saved, n):
     chair = turns[-1]["output"]
     quant = turns[3]["output"]
     st.caption(f"แบบฝึกย้อนหลัง · ใช้ข้อมูลถึง 19 พ.ย. 2025 · {turns[0]['model']} · หน่วยล้านดอลลาร์")
+    if "policy" not in saved:
+        st.warning(
+            "ผลเดิมมีหลักฐาน H20 วันที่ 20 พ.ย. 2025 หลังวันตัดข้อมูล ห้ามใช้ยืนยันผลย้อนหลัง ณ 19 พ.ย. ดูผลทดสอบแยกที่แท็บตรวจหลักฐาน"
+        )
     for col, row in zip(st.columns(3), saved["scenarios"], strict=True):
         col.metric(
             row["case"],
@@ -59,8 +63,6 @@ def report(saved, n):
             if chair["decision"] == "approve"
             else "ปรับรายได้ธุรกิจอื่นให้ทรงตัวทั้งสามกรณี"
         )
-        + " · "
-        + chair["monitor_th"]
     )
     st.caption(
         "สรุปจากตัวเลขและมติที่บันทึกไว้ · ดูข้อความดิบของโมเดลในแต่ละบทบาท ข้อสันนิษฐานเรื่องสาเหตุยังไม่ได้รับการยืนยัน"
@@ -88,6 +90,9 @@ def report(saved, n):
                     + " / ".join(f"{r['total_usd_m']:,}" for r in proposed)
                 )
             with st.popover("ข้อความดิบจาก Qwen4"):
+                st.caption("ข้อความจากโมเดล · ยังไม่ได้ยืนยันเหตุผล")
+                if role == "chair":
+                    st.text(chair["monitor_th"])
                 st.text(out["lesson_th"])
                 st.text(out["change_th"])
                 if role == "chair" and chair["decision"] == "hold_other_flat":
@@ -110,8 +115,7 @@ def report(saved, n):
                 st.write(
                     f"65,000 × (1 ± 2%) = {out['guide_low_usd_m']:,}–{out['guide_high_usd_m']:,}"
                 )
-            if role == "chair":
-                st.text(chair["monitor_th"])
+
             with st.popover("คำถามเดิมและหลักฐาน"):
                 st.text(turn["question"])
                 for name, url in turn["refs"].items():

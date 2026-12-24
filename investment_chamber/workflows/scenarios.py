@@ -15,7 +15,7 @@ from investment_chamber.agents import ROLES, equity
 from investment_chamber.agents.closing import ask
 from investment_chamber.schemas.contracts import Message, Text
 from investment_chamber.tools.packet import read
-from investment_chamber.workflows import review
+from investment_chamber.workflows import review, team
 
 ORDER = ("macro", "equity", "risk", "quant", "manager", "chair")
 CASES = ("Bear", "Base", "Bull")
@@ -58,7 +58,7 @@ SCHEMA = dict(zip(ORDER, (Macro, Equity, Risk, Quant, Manager, Chair), strict=Tr
 TASK = {
     "macro": "Choose Data Center QoQ growth percentages for slower, normal and faster shipments. Strictly rising, -50 to 60. Include China H20 in segment. Anchor to dc_growth_to_reach_guide_if_other_flat_pct. For this stress test require Bear growth BELOW this anchor and Bull ABOVE. Slower shipment scenario must not accelerate from Q3.",
     "equity": "Choose non-GAAP gross margin levels in percent around company guidance under cost pressure, normal mix, favorable mix. Prior 72% was a threshold, NOT a point estimate or guidance. No evidence that Q3 margin exceeded company guidance. Strictly rising, 40 to 90.",
-    "risk": "Independently estimate China H20 sales USD millions under tight, limited and eased licensing. Nondecreasing, 0 to 5000. Included in Data Center, never add twice. No disclosure is unknown.",
+    "risk": "Independently estimate China H20 sales USD millions under tight, limited and eased licensing. Nondecreasing, 0 to 5000. Included in Data Center, never add twice. No disclosure is unknown. If pending, do not infer Q3 sales or claim a miss.",
     "quant": "Calculate guidance revenue bounds in USD millions from midpoint and percentage. Benchmark only, not a constraint. Discuss the gap vs prior guidance. You did not make a forecast, only calculated guidance.",
     "manager": "Choose growth percentages QoQ for all revenue outside Data Center under weak, normal, strong conditions. Nondecreasing, -50 to 60. Distinguish assumptions from facts.",
     "chair": "Review proposed totals against guidance and Risk directly. Approve the proposed scenarios or hold only non-DC growth flat across cases if unsupported. Explain why, and specify what to check next.",
@@ -69,15 +69,25 @@ def path(key):
     return review.path(key).with_name("q4.db")
 
 
-def inputs(key):
+def inputs(key, *, legacy=False):
     prev = review.load(key)
     if not prev or prev["period"] != "NVDA-FY26-Q3":
         raise ValueError("Review Q3 first")
     q = read("Q3")
     if q["id"] != prev["period"] or q["as_of_us_after_release"] != "2025-11-19":
         raise ValueError("Wrong period")
+    if not legacy:
+        # Recompute from the original forecasts. Never copy a later review into generation.
+        prev = {
+            "period": prev["period"],
+            "reviewed_utc": prev["reviewed_utc"],
+            "rows": review.score(team.load(key), review.results(review.RELEASE)),
+            "turns": [
+                {"role": role, "point": "ตรวจเฉพาะข้อมูลที่เปิดเผยภายในวันประกาศงบ"} for role in ORDER
+            ],
+        }
     rows = prev["rows"]
-    if any(r["status"] == "pending" for r in rows.values()):
+    if any(r["status"] == "pending" for role, r in rows.items() if role != "risk"):
         raise ValueError("Incomplete Q3 evidence")
     mid = q["facts"]["next_quarter_revenue_guide_mid"]["value"]
     pct = q["facts"]["guide_range_pct"]["value"]
@@ -188,9 +198,12 @@ class Session:
             "role": role,
             "task": TASK[role],
             "facts": self.data,
-            "your_Q3_review": row,
-            "previous_question_not_fact": old,
-            "prior_Q4_proposals": views,
+            "your_Q3_review": {
+                k: row[k] for k in ("metric", "unit", "rule", "target", "value", "status")
+            },
+            "prior_Q4_proposals": {
+                r: {k: v for k, v in o.items() if not k.endswith("_th")} for r, o in views.items()
+            },
             "order": ["Bear", "Base", "Bull"],
             "as_of": "2025-11-19",
         }
@@ -205,8 +218,10 @@ class Session:
                     build(self.data, {**views, "manager": out})
                 attempts[-1]["accepted"] = True
                 break
-            except ValueError as exc:
-                prompt["retry"] = str(exc).splitlines()[0]
+            except ValueError:
+                prompt["retry"] = (
+                    "Check units, ordering, stress conditions and schema. Thai prose without digits."
+                )
         else:
             raise ValueError("Invalid scenario from " + role)
         return {
@@ -242,6 +257,7 @@ class Session:
         record = {
             "meeting_id": self.key,
             "reviewed_utc": self.prev["reviewed_utc"],
+            "policy": "release_only",
             "as_of": "2025-11-19",
             "target": TARGET,
             "inputs": self.data,
@@ -267,15 +283,26 @@ def load(key):
     dst = path(key)
     if not dst.exists():
         return None
-    prev, data = inputs(key)
     with closing(sqlite3.connect(dst.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         body, stamp = db.execute("SELECT body,stamp FROM scenarios WHERE id=1").fetchone()
     record = json.loads(body)
+    legacy = "policy" not in record
+    if not legacy and record["policy"] != "release_only":
+        raise ValueError("Unknown policy")
+    prev, data = inputs(key, legacy=legacy)
+    if record["as_of"] != "2025-11-19" or tuple(t["role"] for t in record["turns"]) != ORDER:
+        raise ValueError("Wrong scenario date or roles")
     views = {}
     for turn in record["turns"]:
         role = turn["role"]
         views[role] = SCHEMA[role].model_validate(turn["output"]).model_dump()
         validate(role, views[role], data)
+        if turn["refs"] != {
+            **prev["rows"][role]["refs"],
+            "CFO · Q3 หน้า 1–2": review.CFO,
+            "CFO · Q4 Outlook หน้า 3": GUIDE,
+        }:
+            raise ValueError("Invalid evidence links")
         if turn["review"] != prev["rows"][role]:
             raise ValueError("Changed review")
     if (
@@ -288,6 +315,7 @@ def load(key):
         != build(data, views, views["chair"]["decision"] == "hold_other_flat")
     ):
         raise ValueError("Snapshot mismatch")
+    build(data, views)
     return dict(record, locked_utc=stamp)
 
 

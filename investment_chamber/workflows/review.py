@@ -47,7 +47,14 @@ def path(key):
     return team.destination(key).with_name("review.db")
 
 
-def results():
+# A secondary report confirms the geography and period only on the following day.
+RELEASE = "2025-11-19"
+CHINA_CONFIRMED = "2025-11-20"
+
+
+def results(as_of=CHINA_CONFIRMED):
+    if as_of not in (RELEASE, CHINA_CONFIRMED):
+        raise ValueError("Unsupported evidence date")
     q = read("Q3")
     if (q["id"], q["period_end"], q["as_of_us_after_release"]) != (
         "NVDA-FY26-Q3",
@@ -66,7 +73,7 @@ def results():
 
     evidence = q.get("review_evidence", {})
     dc = evidence.get("data_center_usd_m", {})
-    china = evidence.get("china_h20_usd_m_approx", {})
+    china = evidence.get("china_h20_usd_m_approx", {}) if as_of >= CHINA_CONFIRMED else {}
     amount = china.get("value")
     disclosed = (
         set(china.get("sources", [])) == {SEC, CALL, NEWS}
@@ -274,6 +281,16 @@ def load(key):
         or data["rows"] != score(saved, results())
     ):
         raise ValueError("Review mismatch")
+    if tuple(t["role"] for t in data["turns"]) != ORDER:
+        raise ValueError("Unexpected review order")
+    expected = {k: v["status"] for k, v in data["rows"].items()}
+    for t in data["turns"]:
+        role = t["role"]
+        if role == "quant":
+            if t["output"] != expected:
+                raise ValueError("Audit status mismatch")
+        elif Comment.model_validate(t["output"]).status != expected[role]:
+            raise ValueError("Review status mismatch")
     return dict(data, reviewed_utc=stamp)
 
 

@@ -1,5 +1,6 @@
 """Build one agent's input. Do not grant agents filesystem or web access."""
 
+import hashlib
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -7,16 +8,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Freeze each teaching packet separately. Never load the next period to validate this one.
+PINNED = {
+    "Q2": "c084a7aa32bc0c5bac7d24f369700b68a94a288f39798e1306526f3239dd0399",
+    "Q3": "2ff7c8b91d737213d19bda88fcdf54d3eb537a8b500f3dac45a1e8595e6d8e0f",
+}
+
+
+def verify(q, data):
+    canonical = json.dumps(data, sort_keys=True, allow_nan=False).encode()
+    if hashlib.sha256(canonical).hexdigest() != PINNED[q]:
+        raise ValueError("Changed case packet: " + q)
+    return data
+
+
 def read(q):
     if q not in ("Q2", "Q3"):
         raise ValueError(q)
-    return json.loads((ROOT / "data" / f"{q}.json").read_text())
+    return verify(q, json.loads((ROOT / "data" / f"{q}.json").read_text()))
 
 
 def packet(q, role, lesson=""):
     if q == "Q2" and lesson:
         raise ValueError("Start Q2 without prior feedback")
     data = read(q)
+    data.pop("review_evidence", None)
     fields = {
         "manager": ["adjusted_eps_estimate", "eps_non_gaap", "revenue"],
         "macro": [

@@ -81,7 +81,9 @@ def test_chat(stance, count, tmp_path, monkeypatch):
     assert agents["risk"].calls[0]["conversation"][-1]["output"] == log[5]["output"]
     assert len(agents["chair"].calls[-2]["conversation"]) == count - 1
     if count == 10:
-        assert agents["equity"].calls[-1]["discussion"][-1]["output"] == log[7]["output"]
+        forecast = agents["equity"].calls[-1]
+        assert "discussion" not in forecast and "question" not in forecast
+        assert "gross_margin_non_gaap_ex_H20_pct" in forecast["facts"]
     for e in log:
         request = getattr(c, e["input_type"]).model_validate(e["input"])
         c.OUTPUT_BY_TASK[e["role"], type(request)].model_validate(e["output"])
@@ -139,7 +141,9 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
         agents = {role: LocalDouble("challenge") for role in ROLES}
         await meeting.run(agents)
         assert all(
-            payload["question"] == question for agent in agents.values() for payload in agent.calls
+            payload["question"] == question
+            for role, agent in agents.items()
+            for payload in (agent.calls[:-1] if role == "equity" else agent.calls)
         )
         return meeting.log, meeting.save()
 

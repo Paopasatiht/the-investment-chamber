@@ -122,11 +122,20 @@ def test_team(tmp_path, monkeypatch):
         "chair": {"decision": "hold_other_flat", "monitor_th": "ตรวจยอดขาย"},
     }
 
+    strict_rows = review.score(saved, review.results(review.RELEASE))
+    assert strict_rows["risk"]["status"] == "pending"
+    assert strict_rows["risk"]["value"] is None
+
     class FakeScenario:
         async def run(self, text, options):
             p = json.loads(text)
             role = p["role"]
-            assert p["your_Q3_review"] == rows[role]
+            assert p["your_Q3_review"] == {
+                k: strict_rows[role][k]
+                for k in ("metric", "unit", "rule", "target", "value", "status")
+            }
+            assert "previous_question_not_fact" not in p
+            assert "lesson_th" not in text
             if role == "chair":
                 assert p["proposed"][1]["total_usd_m"] == 65291
                 assert "risk" in p["prior_Q4_proposals"]
@@ -142,6 +151,14 @@ def test_team(tmp_path, monkeypatch):
     locked = sc.load(key)
     assert [v["total_usd_m"] for v in locked["scenarios"]] == [62128, 65001, 68273]
     assert previous == review.path(key).read_bytes()
+    assert locked["policy"] == "release_only"
+    assert review.NEWS not in json.dumps(locked)
+    with sqlite3.connect(sc.path(key)) as db:
+        changed = json.loads(db.execute("SELECT body FROM scenarios").fetchone()[0])
+        changed["scenarios"][0]["total_usd_m"] += 1
+        db.execute("UPDATE scenarios SET body=?", (json.dumps(changed),))
+    with pytest.raises(ValueError, match="Snapshot mismatch"):
+        sc.load(key)
     with pytest.raises(FileExistsError):
         sc.Session(key, "offline", lambda *_: None)
 

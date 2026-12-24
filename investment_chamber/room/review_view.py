@@ -46,6 +46,7 @@ def show_review():
     except Exception as exc:  # noqa: BLE001
         st.error(f"เปิดผลไม่ได้ ({type(exc).__name__}) ตรวจวาระ หลักฐาน และการเชื่อมต่อ MLX ก่อนลองใหม่")
         return
+    st.caption("ผลตรวจย้อนหลังรวมข่าว H20 วันที่ 20 พ.ย. 2025 หากตัดข้อมูล ณ 19 พ.ย. ข้อนี้ยังประเมินไม่ได้")
     rows = saved["rows"]
     chair = rows["chair"]
     for col, title, val in zip(

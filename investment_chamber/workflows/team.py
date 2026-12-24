@@ -157,7 +157,7 @@ class Team:
             or any(e["input"]["context"] != self.ctx for e in log)
         ):
             raise ValueError("Expected completed Q2 minutes")
-        self.vote = log[-1]["output"]["claim"]
+
         path = destination(self.ctx["meeting_id"])
         self.path = path.with_name("team.db")
         if self.path.exists():
@@ -190,12 +190,22 @@ class Team:
             "as_of": "2025-08-27",
             "target": "NVDA-FY26-Q3",
             "task": TASK[role],
-            "minutes": self.vote,
             "facts": {k: x["value"] for k, x in facts.items()},
-            "views": previous,
+            "views": [
+                {
+                    "role": t["role"],
+                    "output": {
+                        k: t["output"][k]
+                        for k in ("metric", "unit", "rule", "target", "confidence")
+                    },
+                }
+                for t in previous
+            ],
         }
         if role in ("equity", "manager", "chair"):
-            prompt["locked_margin"] = self.margin.model_dump()
+            prompt["locked_margin"] = self.margin.model_dump(
+                include={"metric", "target", "rule", "unit", "threshold"}
+            )
         if role == "quant":
             mid = facts[MID]["value"]
             half = mid * facts[BAND]["value"] // 100
@@ -207,8 +217,8 @@ class Team:
                 output = render(role, draft, facts, previous, self.margin)
                 attempts[-1]["accepted"] = True
                 break
-            except ValueError as exc:
-                prompt["retry"] = str(exc).splitlines()[0]
+            except ValueError:
+                prompt["retry"] = "Recheck the supplied evidence, units and schema."
         else:
             raise ValueError("Unverified team forecast")
         output["confidence"] = getattr(draft, "confidence", None)
@@ -285,4 +295,25 @@ def load(meeting_id):
     data = json.loads(body)
     if data["meeting_id"] != meeting_id or data["target"] != "NVDA-FY26-Q3":
         raise ValueError("Wrong team record")
+    if data["as_of"] != "2025-08-27" or tuple(t["role"] for t in data["turns"]) != ORDER:
+        raise ValueError("Unexpected forecast order or date")
+    with closing(
+        sqlite3.connect(destination(meeting_id).resolve().as_uri() + "?mode=ro", uri=True)
+    ) as db:
+        margin = load_memo(db).report.forecast
+    facts = read("Q2")["facts"]
+    prior = []
+    for t in data["turns"]:
+        role = t["role"]
+        evidence = {k: facts[k] for k in KEYS[role]}
+        if t["facts"] != evidence:
+            raise ValueError("Changed evidence")
+        draft = SCHEMAS[role].model_validate(t["draft"])
+        expected = render(role, draft, evidence, prior, margin)
+        expected["confidence"] = getattr(draft, "confidence", None)
+        if role == "chair":
+            expected["team_targets"] = {e["role"]: e["output"] for e in prior[:2] + prior[3:4]}
+        if t["output"] != expected or t["point"] != expected["reason"]:
+            raise ValueError("Forecast does not match recorded decision")
+        prior.append(t)
     return dict(data, locked_utc=stamp)
