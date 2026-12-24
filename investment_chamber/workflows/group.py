@@ -70,15 +70,7 @@ class Participant(Executor):
         if len(previous) != len(self.meeting.log):
             raise RuntimeError("Incomplete group conversation")
         self.meeting.update(self.role, self.meeting.log)
-        context = self.meeting.context
-        if previous and previous[-1]["kind"] == "Recall":
-            recall = Recall.model_validate(previous[-1]["output"])
-            event = await closing.supplement(self.agent, self.role, context, recall)
-            memo = None
-        else:
-            event, memo = await committee.speak(self.agent, self.role, previous, context)
-            if event["output_type"] == "ChairOut":
-                event = await closing.check(self.agent, event, previous, context)
+        event, memo = await self.meeting.speak(self.agent, self.role, previous)
         event["step"] = len(previous) + 1
         event["model"] = self.meeting.model
         if memo:
@@ -113,6 +105,18 @@ class Meeting:
             question=question or read("Q2")["question"],
             previous_review_question="",
         )
+
+    async def speak(self, agent, role, previous):
+        context = self.context
+        if previous and previous[-1]["kind"] == "Recall":
+            recall = Recall.model_validate(previous[-1]["output"])
+            event = await closing.supplement(agent, role, context, recall)
+            memo = None
+        else:
+            event, memo = await committee.speak(agent, role, previous, context)
+            if event["output_type"] == "ChairOut":
+                event = await closing.check(agent, event, previous, context)
+        return event, memo
 
     async def run(self, agents):
         participants = [Participant(role, agents[role], self) for role in ROLES]

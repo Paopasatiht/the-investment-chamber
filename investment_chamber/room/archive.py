@@ -133,6 +133,9 @@ def check_homework(row, forecast):
 
 
 def summary(row, label):
+    from investment_chamber.room.evidence import citations, references
+    from investment_chamber.tools.packet import read
+
     with st.container(border=True):
         st.caption(f"{label} · {caption(row)}")
         st.text(row["question"])
@@ -167,6 +170,21 @@ def summary(row, label):
                     st.error(f"ยังล็อกคำคาดไม่ได้ ({type(exc).__name__}) ตรวจ MLX และลองใหม่")
                 else:
                     st.rerun(scope="fragment")
+        with st.popover("หลักฐานของวาระนี้"):
+            for index, (event, ref) in enumerate(zip(log, references(log), strict=True), 1):
+                st.markdown(f"**{index} · {event['role']}**")
+                if ref["note"]:
+                    st.text(ref["note"])
+                for item in ref["links"]:
+                    st.markdown(
+                        f"[{item['source']}]({item['url']}) · {item['label']} {item['value']}"
+                    )
+            if forecast:
+                st.markdown("**คำคาด Equity ที่ล็อกไว้**")
+                for item in citations(forecast.get("evidence", []), read("Q2")):
+                    st.markdown(
+                        f"[{item['source']}]({item['url']}) · {item['label']} {item['value']}"
+                    )
         st.text("ติดตาม · " + " / ".join(vote["unresolved"]))
 
 

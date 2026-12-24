@@ -146,3 +146,4 @@
 }
 
 .chamber .track{flex-wrap:wrap}
+.chamber .refs>div{max-height:180px;overflow:auto;font-size:14px;line-height:1.7;padding:4px 9px}.chamber .refs a{color:#1652a4}

@@ -44,7 +44,7 @@ export default function mount({parentElement,data,setTriggerValue}) {
       <div class="sectionhead"><strong>B3</strong><h2>ห้องประชุม</h2><small>Debate</small></div>
       <div class="detail" aria-live="polite" aria-atomic="true">
         <div class="who"><div class="symbol"></div><div><b></b><small></small></div></div>
-        <div class="source"></div><div class="views"></div><div class="body"><p></p><dl></dl><div class="extra"></div></div>
+        <div class="source"></div><div class="views"></div><div class="body"><p></p><dl></dl><div class="extra"></div></div><details class="refs"><summary>แหล่งอ้างอิงและวิธีคำนวณ</summary><div></div></details>
       </div>
       <div class="upnext"></div>
     </section>
@@ -179,6 +179,22 @@ export default function mount({parentElement,data,setTriggerValue}) {
         const error=document.createElement('pre')
         error.textContent=JSON.stringify(t.attempts,null,2)
         $('.extra').append(error)
+      }
+    }
+    const refs=$('.refs'), list=$('.refs div')
+    refs.open=false
+    refs.hidden=!t.refs||t.error||t.live&&!t.details
+    list.replaceChildren()
+    if(t.refs){
+      list.textContent=t.refs.note
+      for(const item of t.refs.links){
+        const line=document.createElement('div'), link=document.createElement('a')
+        link.textContent=item.source
+        link.href=item.url
+        link.target='_blank'
+        link.rel='noopener noreferrer'
+        line.append(link,' · '+item.label+' '+item.value)
+        list.append(line)
       }
     }
     views(t)

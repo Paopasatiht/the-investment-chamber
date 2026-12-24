@@ -6,6 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from investment_chamber.agents import ROLES
+from investment_chamber.room.evidence import references
 from investment_chamber.room.live import apply_results, live_turn, resolve
 
 HERE = Path(__file__).parent
@@ -80,6 +81,8 @@ def payload(log):
     for event in log:
         title, claim, notes = narrative(event)
         turns.append({"role": event["role"], "title": title, "claim": claim, "notes": notes})
+    for turn, refs in zip(turns, references(log), strict=True):
+        turn["refs"] = refs
     return {"roles": ROLES, "duties": DUTIES, "turns": turns}
 
 

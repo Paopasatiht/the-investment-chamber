@@ -164,7 +164,7 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
     app.button[1].click().run()
     assert len(app.expander) == 12 and len(calls) == 1
     app.toggle[0].set_value(True).run()
-    app.button[-1].click().run()
+    next(b for b in app.button if b.label == "เทียบคำคาดที่ล็อกไว้กับงบ Q3").click().run()
     assert app.metric[-1].value == "73.6%" and len(calls) == 1
 
 

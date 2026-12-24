@@ -91,6 +91,18 @@
     "guide_range_pct": {
       "value": 2,
       "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=2"
+    },
+    "outlook_excludes_h20_china": {
+      "value": "กรอบรายได้ของบริษัทไม่ได้รวมสมมติฐานการส่งมอบ H20 ไปจีน",
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=2"
+    },
+    "outlook_non_gaap_margin_pct": {
+      "value": 73.5,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=2"
+    },
+    "outlook_margin_band_pp": {
+      "value": 0.5,
+      "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/68af69043d6332f1d02dec91/#page=2"
     }
   }
 }

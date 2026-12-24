@@ -81,6 +81,9 @@ def apply_results(log, records):
                 ],
             ).model_dump()
             if kind == "EquityReply":
+                event["sources"] = dict.fromkeys(
+                    [*review.report.evidence, *review.report.forecast.evidence]
+                )
                 event["output"] = reply
             else:
                 event["input"]["reply"] = reply
