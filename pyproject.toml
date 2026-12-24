@@ -20,7 +20,7 @@ build-backend = "setuptools.build_meta"
 include = ["investment_chamber*"]
 
 [tool.setuptools.package-data]
-investment_chamber = ["data/*.json", "prompts/*.md"]
+investment_chamber = ["data/*.json", "prompts/*.md", "room/*.js", "room/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

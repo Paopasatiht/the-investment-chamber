@@ -4,17 +4,19 @@ import streamlit as st
 
 from investment_chamber.agents import ROLES
 from investment_chamber.observability import turn_counts
+from investment_chamber.room import show
 from investment_chamber.tools.packet import calculate
 from investment_chamber.workflows.debate import run
 
-st.set_page_config(page_title="The Investment Chamber", layout="centered")
-st.caption("NVDA   /   Q2 FY2026     •     CLASSROOM REPLAY")
-st.title("The Investment Chamber")
-st.write("กำไรต่อหุ้นสูงกว่าคาดเพราะธุรกิจหลัก หรือมีรายการพิเศษช่วย?")
-st.info("บทสนทนาจำลองจากงบย้อนหลัง ไม่มีการเรียกโมเดลหรือส่งคำสั่งซื้อขาย")
-challenge = st.radio("ให้ Risk ทำอย่างไร", ["ขอให้ตรวจผล H20 เพิ่ม", "เห็นด้วยกับข้อเสนอ"], horizontal=True)
-if st.button("เปิดบันทึกการประชุม", type="primary"):
-    log = run("Q2", challenge.startswith("ขอ"))
+st.set_page_config(page_title="The Investment Chamber", layout="wide")
+options = ["ขอให้ตรวจผล H20 เพิ่ม", "เห็นด้วยกับข้อเสนอ"]
+log = run("Q2", st.session_state.get("risk_path", options[0]) == options[0])
+show(log)
+st.radio("บทบาทของ Risk ในรอบจำลอง", options, horizontal=True, key="risk_path")
+st.caption(
+    "บทจำลองจากงบย้อนหลัง • เลือกตัวเลขเพื่อข้ามขั้น หรือเล่นอัตโนมัติทุก 8 วินาที • ไม่มีการเรียกโมเดลระหว่างเล่น"
+)
+if st.button("เปิดบันทึกการประชุม", icon=":material/description:"):
     a, b, c = st.columns(3)
     a.metric("สมาชิก", len(turn_counts(log)))
     b.metric("ขั้นตอน", len(log))

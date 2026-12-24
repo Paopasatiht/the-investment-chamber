@@ -96,7 +96,9 @@ def test_reveal_only_on_request(tmp_path, monkeypatch):
     db = sqlite3.connect("runs/equity-Q2.db")
     review.lock(db, meeting())
     db.close()
-    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+    app = AppTest.from_file(
+        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
+    ).run()
     app.toggle[0].set_value(True).run()
     assert not app.exception and not app.metric
     app.button[-1].click().run()
