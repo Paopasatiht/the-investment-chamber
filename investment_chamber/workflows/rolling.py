@@ -5,28 +5,44 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from investment_chamber.tools import filings
+from investment_chamber.tools import filings, statements
 from investment_chamber.workflows import periods as p
 
 DB = Path("runs/rolling.db")
 
 
-def source(key, contact="", upload=None, *, online=False):
-    if key in p.catalog() and not online and upload is None:
-        facts = p.load(key)
-        item = p.catalog()[key]
-        data = {
-            "key": key,
-            "company": "NVIDIA",
-            "released": item["released"],
-            "ref": facts["revenue"]["ref"],
-            "facts": facts,
-            "method": "NVIDIA · งบที่ตรวจไว้",
-            "additional": [],
-        }
+def archive_source(key):
+    item = p.catalog()[key]
+    facts = p.load(key)
+    packet = json.loads((p.ROOT / item["file"]).read_text())
+    return {
+        "key": key,
+        "company": key.rsplit("-", 2)[0],
+        "released": item["released"],
+        "end": packet["period_end"],
+        "ref": facts["revenue"]["ref"],
+        "facts": facts,
+        "method": "ชุดบทเรียนที่ตรวจไว้",
+        "additional": [],
+        "provider": "cache",
+    }
+
+
+def source(key, contact="", upload=None, *, online=False, as_of=None):
+    local = key in p.catalog()
+    if local and not online and upload is None:
+        data = archive_source(key)
     else:
-        data = filings.fetch(key, contact, upload)
-        facts = data["facts"]
+        options = {}
+        if as_of:
+            options["as_of"] = as_of
+        if local:
+            options["local"] = lambda: archive_source(key)
+        data = filings.fetch(key, contact, upload, **options)
+    facts = data["facts"]
+    # Fix the historical simulation to the first safe day, even when fetched today.
+    statements.validate(statements.enrich(data), as_of)
+    data["as_of"] = statements.available(data["released"]).isoformat()
     revenue = facts["revenue"]["value"]
     if "revenue_prior_year" in facts:
         facts["growth"] = {
@@ -40,7 +56,16 @@ def source(key, contact="", upload=None, *, online=False):
             "Educational stress test: current quarterly revenue x 0.90, 1.00, 1.10. Not guidance."
         )
         data["levels"] = [round(revenue * f, 6) for f in (0.9, 1, 1.1)]
-    return data
+    statements.enrich(data)
+    if "growth" in facts:
+        current, prior = facts["revenue"], facts["revenue_prior_year"]
+        facts["growth"].update(
+            inputs=current["inputs"] + prior["inputs"],
+            filed=current["filed"],
+            accession=current["accession"],
+            start=current["start"],
+        )
+    return statements.validate(data)
 
 
 def connect():
@@ -51,6 +76,10 @@ def connect():
     CREATE TABLE IF NOT EXISTS reviews(mid INTEGER PRIMARY KEY,body TEXT NOT NULL,stamp TEXT DEFAULT CURRENT_TIMESTAMP);
     """)
     for table in ("meetings", "reviews"):
+        pk = "id" if table == "meetings" else "mid"
+        db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_replace BEFORE INSERT ON {table}
+          WHEN EXISTS(SELECT 1 FROM {table} WHERE {pk}=NEW.{pk})
+          BEGIN SELECT RAISE(ABORT,'locked'); END""")
         for op in ("UPDATE", "DELETE"):
             db.execute(
                 f"CREATE TRIGGER IF NOT EXISTS {table}_{op} BEFORE {op} ON {table} BEGIN SELECT RAISE(ABORT,'locked'); END"
@@ -68,6 +97,9 @@ def choice(log, src):
 def save(brief, src, log, lesson=None):
     if src["key"] != brief.key or tuple(t["role"] for t in log) != p.ORDER:
         raise ValueError("Incomplete meeting")
+    statements.validate(src)
+    if "นำเข้า" in src["method"] or (lesson and lesson != memory(src)):
+        raise ValueError("หลักฐานหรือบทเรียนไม่ผ่านการตรวจ")
     target = p.next_key(brief.key)
     forecast = choice(log, src) if "forecast" in brief.topics else None
     body = {
@@ -76,6 +108,10 @@ def save(brief, src, log, lesson=None):
         "turns": log,
         "lesson": lesson,
         "forecast": forecast,
+        "scenarios_usd_m": dict(zip(("Bear", "Base", "Bull"), src["levels"], strict=True))
+        if "forecast" in brief.topics
+        else None,
+        "source_digest": filings.fingerprint(src),
         "target": target,
     }
     with closing(connect()) as db, db:
@@ -109,6 +145,13 @@ def check(mid, actual):
         raise ValueError("หุ้น งวด หรือวันประกาศไม่ตรงกับคำคาด")
     if "นำเข้า" in actual["method"] or "นำเข้า" in row["source"]["method"]:
         raise ValueError("ไฟล์นำเข้าที่ยังไม่ตรวจออนไลน์ใช้ดูได้เท่านั้น")
+    statements.validate(actual)
+    if row.get("source_digest"):
+        statements.validate(row["source"])
+        if filings.fingerprint(row["source"]) != row["source_digest"] or statements.cutoff(
+            row["source"]["as_of"]
+        ) >= statements.available(actual["released"]):
+            raise ValueError("หลักฐานเดิมเปลี่ยนหรือคำคาดช้าเกินไป")
     value = actual["facts"]["revenue"]["value"]
     diff = round(value - row["forecast"], 6)
     result = {
@@ -119,12 +162,33 @@ def check(mid, actual):
         "direction": "under" if diff > 0 else "over" if diff < 0 else "equal",
         "inside": row["source"]["levels"][0] <= value <= row["source"]["levels"][-1],
     }
+    result["lessons"] = lessons(result)
     with closing(connect()) as db, db:
         db.execute(
             "INSERT INTO reviews(mid,body) VALUES(?,?)",
             (mid, json.dumps(result, ensure_ascii=False)),
         )
     return result
+
+
+def lessons(result):
+    direction = {"under": "ต่ำกว่าจริง", "over": "สูงกว่าจริง", "equal": "ตรงกับผลจริง"}[
+        result["direction"]
+    ]
+    context = f"คาด{direction} คลาดเคลื่อน {result['error_pct']}%"
+    return {
+        role: f"{context} · {action}"
+        for role, action in {
+            "macro": "ตรวจแนวโน้มรายได้หลายงวดก่อนอธิบายปัจจัยภายนอก",
+            "quant": "เทียบความคลาดเคลื่อนกับการใช้รายได้งวดเดิมเป็นฐาน",
+            "equity": "ตรวจว่ากำไรและกระแสเงินสดสนับสนุนสมมติฐานรายได้หรือไม่",
+            "risk": "ทดสอบกรณีนอกกรอบเพิ่ม"
+            if not result["inside"]
+            else "อย่าใช้การเข้าเป้าหนึ่งครั้งเพื่อลดกรอบความเสี่ยง",
+            "manager": f"ทบทวนฐานที่เลือก {result['expected']:,} ล้านดอลลาร์ก่อนปรับกรณีถัดไป",
+            "chair": "ขอหลักฐานจาก Risk ก่อนรับรองสมมติฐานใหม่",
+        }.items()
+    }
 
 
 def memory(src):
@@ -145,6 +209,7 @@ def memory(src):
             "direction": r["direction"],
             "abs_error_pct": r["error_pct"],
             "inside_interval": r["inside"],
+            "lessons": lessons(r),
             "task": "Recheck the prior miss before choosing a new scenario. Do not extrapolate one error or invent its cause.",
         }
     return None

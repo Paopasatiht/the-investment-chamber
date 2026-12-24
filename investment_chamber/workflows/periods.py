@@ -11,7 +11,7 @@ from typing import Literal
 from investment_chamber.agents import ROLES, equity
 from investment_chamber.agents.closing import ask
 from investment_chamber.schemas.contracts import Message, Text
-from investment_chamber.tools import filings
+from investment_chamber.tools import filings, statements
 
 ROOT = Path(__file__).resolve().parents[1] / "data"
 ORDER = ("macro", "quant", "equity", "risk", "manager", "chair")
@@ -25,6 +25,10 @@ TASK = {
 }
 SYSTEM = "Use only the supplied fiscal period and facts available on the release date. No future actuals. Choose an evidence key from allowed. Write one short Thai follow-up question without numbers or claims in question_th. Return JSON only."
 FIELDS = {
+    "gross_profit": "กำไรขั้นต้น",
+    "operating_income": "กำไรจากการดำเนินงาน",
+    "capex": "รายจ่ายลงทุน",
+    "free_cash_flow": "กระแสเงินสดอิสระ",
     "revenue": "รายได้รวม",
     "revenue_prior_year": "รายได้ปีก่อน",
     "gross_margin_gaap_pct": "อัตรากำไรขั้นต้น GAAP",
@@ -43,8 +47,9 @@ TOPICS = {
     "revenue": r"รายได้|ยอดขาย|revenue|sales|เติบโต|โต|growth",
     "eps": r"eps|กำไรต่อหุ้น",
     "margin": r"margin|มาร์จิ้น|อัตรากำไร",
-    "cash": r"เงินสด|cash",
+    "cash": r"เงินสด|cash|capex|fcf|รายจ่ายลงทุน",
     "dc": r"data\s*center|ศูนย์ข้อมูล|ดาต้า",
+    "profit": r"กำไรขั้นต้น|กำไรจากการดำเนินงาน|gross profit|operating income",
     "net": r"กำไรสุทธิ|net income",
     "forecast": r"next quarter|forecast|คาดการณ์|คาดรายได้|พยากรณ์|ประมาณการ|ถัดไป|ไตรมาสหน้า|guidance|แนวโน้ม",
 }
@@ -66,7 +71,7 @@ def next_key(key):
     return f"{ticker}-FY{int(fy[2:]) + (n == 4)}-Q{n % 4 + 1}"
 
 
-def symbol_for(norm):
+def symbol_for(norm, contact=""):
     aliases = {v[0].upper(): k for k, v in filings.KNOWN.items()}
     aliases.update(
         {
@@ -83,6 +88,18 @@ def symbol_for(norm):
     for name, key in aliases.items():
         norm = re.sub(r"(?<![A-Z])" + re.escape(name) + r"(?![A-Z])", " " + key + " ", norm)
     ignore = {
+        "REVIEW",
+        "CHECK",
+        "LAST",
+        "PREVIOUS",
+        "COMPARE",
+        "VS",
+        "WITH",
+        "FREE",
+        "OPERATING",
+        "PROFIT",
+        "CAPEX",
+        "FCF",
         "GAAP",
         "NON",
         "EPS",
@@ -128,22 +145,39 @@ def symbol_for(norm):
         "ME",
     }
     tokens = re.findall(r"(?<![A-Z])[A-Z]+(?:[.-][A-Z]+)?", norm.replace("NON-GAAP", ""))
-    symbols = {t for t in tokens if t not in ignore and len(t) <= 10}
+    words = [t for t in tokens if t not in ignore]
+    symbols = set(words)
+    if contact and words and not symbols.intersection(filings.KNOWN):
+        return filings.resolve_name(" ".join(words), contact)
     if len(symbols) != 1:
         raise ValueError("ระบุหุ้นสหรัฐหนึ่งตัว เช่น AAPL หรือ MSFT กับปีบัญชีและไตรมาส")
     return symbols.pop()
 
 
-def resolve(text, *, online=False):
+def comparison(text, contact=""):
+    if not re.search(r"เปรียบเทียบ|compare|\bvs\b", text, re.IGNORECASE):
+        return None
+    qs = re.findall(r"Q\s*([1-4])(?!\d)", text.upper())
+    years = re.findall(r"(?<!\d)(20\d\d)(?!\d)", text)
+    if (
+        len(set(qs)) != 2
+        or len(qs) != 2
+        or len(years) != 1
+        or re.search(TOPICS["forecast"], text, re.IGNORECASE)
+    ):
+        raise ValueError("ระบุสองไตรมาสในปีบัญชีเดียวกันเพื่อเปรียบเทียบงบจริง")
+    symbol = symbol_for(text.upper(), contact)
+    return [f"{symbol}-FY{years[0]}-Q{q}" for q in qs]
+
+
+def resolve(text, *, online=False, contact=""):
     norm = text.upper().translate(str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789"))
-    symbol = symbol_for(norm)
-    if symbol != "NVDA" and not online:
-        raise ValueError("เลือกค้นงบทางการ")
+    symbol = symbol_for(norm, contact)
     qs = set(re.findall(r"(?:Q|ไตรมาส(?:ที่)?|ไตรมาส\s*ที่)\s*([1-4])(?!\d)", norm))
     years = set(re.findall(r"(?<!\d)(20\d\d)(?!\d)", norm))
     years.update("20" + s for s in re.findall(r"FY\s*(\d\d)(?!\d)", norm))
     pair = re.search(
-        r"Q([1-4])(?:\s*(?:FY)?(20\d{2}))?\s*(?:เพื่อ)?(?:คาด(?:การณ์)?(?:รายได้)?|FORECAST|ทำนาย)\s*(?:NVDA\s*)?Q([1-4])(?:\s*(?:FY)?(20\d{2}))?",
+        rf"Q([1-4])(?:\s*(?:FY)?(20\d{{2}}))?\s*(?:เพื่อ)?(?:คาด(?:การณ์)?(?:รายได้)?|FORECAST|ทำนาย)\s*(?:{re.escape(symbol)}\s*)?Q([1-4])(?:\s*(?:FY)?(20\d{{2}}))?",
         norm,
     )
     if pair and len(qs) == 2:
@@ -183,7 +217,11 @@ def resolve(text, *, online=False):
         )
     if not topics:
         if re.search(r"สรุป|วิเคราะห์|ภาพรวม|งบ", text):
-            topics = ["revenue", "eps", "margin", "dc"]
+            topics = (
+                ["revenue", "eps", "margin", "profit", "net", "cash"]
+                if online
+                else ["revenue", "eps", "margin", "dc"]
+            )
         else:
             raise ValueError("อยากให้ทีมดูรายได้ EPS อัตรากำไร หรือคาดรายได้ไตรมาสถัดไปครับ?")
     return Brief(key=key, topics=topics, question=text)
@@ -255,6 +293,15 @@ class Session:
         self.lesson = lesson
         if source and source["key"] != brief.key:
             raise ValueError("Wrong issuer or period")
+        if source:
+            statements.validate(source)
+            if "นำเข้า" in source["method"]:
+                raise ValueError("Unverified evidence")
+        if lesson:
+            from investment_chamber.workflows.rolling import memory
+
+            if not source or lesson != memory(source):
+                raise ValueError("Invalid prior review")
         self.facts = source["facts"] if source else load(brief.key)
         self.model = model
         self.log = []
@@ -268,6 +315,10 @@ class Session:
             "equity": ["eps_non_gaap", "eps_gaap", "gross_margin_non_gaap_pct", "net_income_gaap"],
         }.get(role, list(self.facts))
         pool = [k for k in pool if k in self.facts] or list(self.facts)
+        if not forecast:
+            pool = [
+                k for k in pool if k not in ("next_quarter_revenue_guide_mid", "guide_range_pct")
+            ]
         schema = (
             (Proposal if role == "manager" else Vote if role == "chair" else Finding)
             if forecast
@@ -296,14 +347,27 @@ class Session:
             "topics": self.brief.topics,
             "task": task,
             "allowed": pool,
-            "facts": {k: v["value"] for k, v in self.facts.items()},
+            "facts": {
+                k: v["value"]
+                for k, v in self.facts.items()
+                if k not in ("next_quarter_revenue_guide_mid", "guide_range_pct")
+            },
+            "units": {k: v.get("unit") for k, v in self.facts.items()},
             "previous": [{"role": p["role"], "output": p["output"]} for p in previous],
         }
         if self.lesson:
-            payload["verified_prior_review"] = self.lesson
+            payload["verified_prior_review"] = {
+                k: v for k, v in self.lesson.items() if k != "lessons"
+            }
+            payload["role_lesson"] = self.lesson["lessons"][role]
         if forecast:
             if self.source and self.source.get("baseline"):
                 payload["scenario_method"] = self.source["baseline"]
+            if "next_quarter_revenue_guide_mid" in self.facts:
+                payload["company_guidance"] = {
+                    k: self.facts[k]["value"]
+                    for k in ("next_quarter_revenue_guide_mid", "guide_range_pct")
+                }
             payload.update(
                 target=next_key(self.brief.key),
                 lower_middle_upper_usd_m=self.source["levels"]
