@@ -196,3 +196,30 @@ OUTPUT_BY_TASK: dict[tuple[str, type[Message]], type[Message]] = {
     ("equity", ReplyIn): EquityReply,
     ("risk", RiskIn): RiskOut,
 }
+
+
+Topic = Literal["h20", "eps", "cash", "data_center", "margin", "risk", "drivers"]
+
+
+class RecallIn(Message):
+    context: Context
+    candidate: ChairOut
+
+
+class Recall(Message):
+    topic: Topic
+    owner: Literal["quant", "equity", "macro", "risk", "manager"]
+    claim: Text
+
+
+class SupplementIn(Brief):
+    topic: Topic
+
+
+class Supplement(Finding):
+    topic: Topic
+
+
+OUTPUT_BY_TASK["chair", RecallIn] = Recall
+for specialist in ("quant", "equity", "macro", "risk", "manager"):
+    OUTPUT_BY_TASK[specialist, SupplementIn] = Supplement

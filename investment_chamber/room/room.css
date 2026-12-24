@@ -132,3 +132,5 @@
  .chamber .person:not(.chair){grid-template-columns:100%;justify-items:center;text-align:center}
  .chamber .person:not(.chair) .symbol{grid-row:auto}
 }
+
+.chamber .track{flex-wrap:wrap}

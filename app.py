@@ -15,6 +15,8 @@ def chair_intake():
     import asyncio
 
     state = st.session_state
+    from investment_chamber.agents.closing import SUGGESTIONS
+
     dialogue = state.setdefault("dialogue", [])
     review = state.get("review")
     st.subheader("คุยกับ IC Chair ก่อนประชุม")
@@ -26,7 +28,20 @@ def chair_intake():
     with st.container(border=True):
         if not dialogue:
             st.write("อยากให้ทีมตรวจอะไรในงบไตรมาสนี้ครับ?")
-            st.caption("เช่น ถ้าตัดผล H20 ออก กำไรต่อหุ้นยังสูงกว่าคาดไหม?")
+            st.caption("เลือกคำถามแนะนำเพื่อใส่ในช่องแชท แก้ข้อความได้ก่อนกดส่ง")
+
+            def preview(question):
+                state.brief_draft = question
+
+            columns = st.columns(2)
+            for i, question in enumerate(SUGGESTIONS):
+                columns[i % 2].button(
+                    question,
+                    key=f"suggest_{i}",
+                    on_click=preview,
+                    args=(question,),
+                    width="stretch",
+                )
         for entry in dialogue:
             speaker, text = next(iter(entry.items()))
             with st.chat_message("user" if speaker == "user" else "assistant"):
@@ -37,7 +52,7 @@ def chair_intake():
             st.write("ผมเข้าใจโจทย์ตรงไหมครับ? ถ้าต้องการแก้ ให้พิมพ์เพิ่มด้านล่าง")
             if st.button("ยืนยันโจทย์และเริ่มประชุม 6 Agents", type="primary"):
                 return review
-        message = st.chat_input("พิมพ์คำถามหรือขยายความแล้วกด Enter", max_chars=800)
+        message = st.chat_input("พิมพ์คำถามหรือขยายความแล้วกด Enter", key="brief_draft", max_chars=800)
         if message and message.strip():
             state.pop("review", None)
             state.pop("group_error", None)

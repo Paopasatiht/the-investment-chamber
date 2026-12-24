@@ -1,9 +1,9 @@
 """Six MAF participants. Only accepted messages enter the shared conversation."""
 
 import asyncio
+import contextlib
 import json
 import sqlite3
-from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,9 +15,9 @@ from agent_framework_orchestrations import (
     GroupChatResponseMessage,
 )
 
-from investment_chamber.agents import ROLES, committee, equity
+from investment_chamber.agents import ROLES, closing, committee, equity
 from investment_chamber.agents.intake import Review, assess
-from investment_chamber.schemas.contracts import Context
+from investment_chamber.schemas.contracts import Context, Recall
 from investment_chamber.tools.packet import read
 from investment_chamber.workflows.equity_review import lock
 
@@ -29,6 +29,10 @@ def history(messages):
 def select(state):
     turns = history(state.conversation)
     if not turns:
+        return "chair"
+    if turns[-1]["kind"] == "Recall":
+        return turns[-1]["output"]["owner"]
+    if turns[-1]["kind"] == "Supplement":
         return "chair"
     order = turns[0]["order"].split("-")
     sequence = ["chair", "manager", *order, "manager", "risk"]
@@ -66,7 +70,15 @@ class Participant(Executor):
         if len(previous) != len(self.meeting.log):
             raise RuntimeError("Incomplete group conversation")
         self.meeting.update(self.role, self.meeting.log)
-        event, memo = await committee.speak(self.agent, self.role, previous, self.meeting.context)
+        context = self.meeting.context
+        if previous and previous[-1]["kind"] == "Recall":
+            recall = Recall.model_validate(previous[-1]["output"])
+            event = await closing.supplement(self.agent, self.role, context, recall)
+            memo = None
+        else:
+            event, memo = await committee.speak(self.agent, self.role, previous, context)
+            if event["output_type"] == "ChairOut":
+                event = await closing.check(self.agent, event, previous, context)
         event["step"] = len(previous) + 1
         event["model"] = self.meeting.model
         if memo:
@@ -108,7 +120,7 @@ class Meeting:
             participants=participants,
             selection_func=select,
             termination_condition=finished,
-            max_rounds=10,
+            max_rounds=10 + 2 * len(closing.TOPICS),
         ).build()
         await workflow.run(self.context.question)
         if not self.log or self.log[-1]["output_type"] != "ChairOut":
@@ -119,7 +131,7 @@ class Meeting:
         folder = Path("runs") / self.context.meeting_id
         folder.mkdir(parents=True)
         if self.memo:
-            with closing(sqlite3.connect(folder / "forecast.db")) as db:
+            with contextlib.closing(sqlite3.connect(folder / "forecast.db")) as db:
                 lock(db, self.memo)
         (folder / "meeting.json").write_text(
             json.dumps(self.log, ensure_ascii=False, indent=2), encoding="utf8"

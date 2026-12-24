@@ -22,6 +22,10 @@ class LocalDouble:
         payload = json.loads(text.split("\nPrevious validation")[0])
         self.calls.append(payload)
         schema = options["response_format"]["json_schema"]["name"]
+        if schema == "Audit":
+            return SimpleNamespace(text=json.dumps({"missing": [], "unsupported": ""}))
+        if schema == "Answer":
+            return SimpleNamespace(text=json.dumps(payload["calculator"]))
         if schema == "equity_review":
             result = {k: payload["facts"][k] for k in c.EQUITY_KEYS}
             result.update(
@@ -69,13 +73,13 @@ class LocalDouble:
 def test_chat(stance, count, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     agents = {role: LocalDouble(stance) for role in ROLES}
-    session = Meeting("offline", lambda *_: None)
+    session = Meeting("offline", lambda *_: None, question="กำไรจะเกิดซ้ำหรือไม่?")
     log = asyncio.run(session.run(agents))
     assert len(log) == count and log[-1]["output_type"] == "ChairOut"
     assert [e["role"] for e in log[2:5]] == ["quant", "equity", "macro"]
     assert all(agent.calls for agent in agents.values())
     assert agents["risk"].calls[0]["conversation"][-1]["output"] == log[5]["output"]
-    assert len(agents["chair"].calls[-1]["conversation"]) == count - 1
+    assert len(agents["chair"].calls[-2]["conversation"]) == count - 1
     if count == 10:
         assert agents["equity"].calls[-1]["discussion"][-1]["output"] == log[7]["output"]
     for e in log:
@@ -143,7 +147,9 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
     app = AppTest.from_file(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
     ).run()
-    assert not calls and not app.button
+    assert not calls and len(app.button) == 4
+    app.button[0].click().run()
+    assert not calls and not app.session_state["dialogue"] and not app.exception
     app.chat_input[0].set_value("ดู NVIDIA").run()
     assert not calls and not any("ยืนยัน" in b.label for b in app.button)
     app.chat_input[0].set_value("EPS สูงกว่าคาดไหม?").run()
@@ -154,9 +160,9 @@ def test_live_button_and_rerun(monkeypatch, tmp_path):
     next(b for b in app.button if "ยืนยัน" in b.label).click().run()
     assert calls == [revised]
     assert not app.error and not app.exception
-    assert len(app.session_state["group_result"][0]) == 10
+    assert len(app.session_state["group_result"][0]) == 12
     app.button[1].click().run()
-    assert len(app.expander) == 10 and len(calls) == 1
+    assert len(app.expander) == 12 and len(calls) == 1
     app.toggle[0].set_value(True).run()
     app.button[-1].click().run()
     assert app.metric[-1].value == "73.6%" and len(calls) == 1
@@ -171,3 +177,64 @@ def test_block_unconfirmed(status, approved):
 
     with pytest.raises(ValueError, match="confirmed"):
         asyncio.run(group.run(Review(status=status, text="ถามเรื่องอะไรครับ?"), approved=approved))
+
+
+@pytest.mark.parametrize(
+    "index,owner,part",
+    [(0, "quant", "2.97%"), (1, "quant", "3.96%"), (2, "macro", "56%"), (3, "equity", "58.15%")],
+)
+def test_suggestion_recall(index, owner, part):
+    from investment_chamber.agents.closing import SUGGESTIONS
+
+    agents = {role: LocalDouble("agree") for role in ROLES}
+    session = Meeting("offline", lambda *_: None, question=SUGGESTIONS[index])
+    log = asyncio.run(session.run(agents))
+    assert [e["output_type"] for e in log[-3:]] == ["Recall", "Supplement", "ChairOut"]
+    assert log[-2]["role"] == owner
+    assert part in log[-1]["output"]["claim"]
+    assert not log[-1]["audit"]["missing"]
+    assert set(log[-1]["output"]["evidence"]) <= set(log[-1]["sources"])
+
+
+def test_multiple_gaps():
+    agents = {role: LocalDouble("agree") for role in ROLES}
+    session = Meeting(
+        "offline", lambda *_: None, question="EPS หลังตัด H20 และรายได้ Data Center เท่าไร?"
+    )
+    log = asyncio.run(session.run(agents))
+    assert [e["role"] for e in log if e["output_type"] == "Supplement"] == ["quant", "macro"]
+    assert "2.97%" in log[-1]["output"]["claim"] and "56%" in log[-1]["output"]["claim"]
+
+
+def test_chair_detects_gap_without_keyword():
+    class Reviewer(LocalDouble):
+        async def run(self, text, options):
+            if options["response_format"]["json_schema"]["name"] == "Audit":
+                data = json.loads(text)
+                return SimpleNamespace(
+                    text=json.dumps(
+                        {"missing": [] if data["already_answered"] else ["risk"], "unsupported": ""}
+                    )
+                )
+            return await super().run(text, options)
+
+    agents = {role: LocalDouble("agree") for role in ROLES}
+    agents["chair"] = Reviewer("agree")
+    session = Meeting("offline", lambda *_: None, question="บริษัทพึ่งพาธุรกิจเดียวมากแค่ไหน?")
+    log = asyncio.run(session.run(agents))
+    assert log[-2]["role"] == "risk" and log[-1]["audit"]["answered"] == ["risk"]
+
+
+def test_block_wrong_supplement():
+    class Invalid(LocalDouble):
+        async def run(self, text, options):
+            if options["response_format"]["json_schema"]["name"] == "Answer":
+                return SimpleNamespace(text='{"metric":"h20","value":0,"comparison":0}')
+            return await super().run(text, options)
+
+    agents = {role: LocalDouble("agree") for role in ROLES}
+    agents["quant"] = Invalid("agree")
+    session = Meeting("offline", lambda *_: None, question="EPS หลังตัด H20?")
+    with pytest.raises(Exception, match="verified specialist|failed|exception"):
+        asyncio.run(session.run(agents))
+    assert session.log[-1]["output_type"] == "Recall"

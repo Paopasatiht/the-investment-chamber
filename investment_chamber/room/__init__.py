@@ -46,6 +46,8 @@ def narrative(event):
         "ManagerOut": "เสนอข้อสรุป",
         "RiskOut": "ทบทวนข้อเสนอ",
         "EquityReply": "ชี้แจงหลังตรวจซ้ำ",
+        "Recall": "ตรวจร่างมติ · ขอคำตอบเพิ่ม",
+        "Supplement": "ตอบคำถามของประธาน",
         "ChairOut": "ลงมติ",
     }[kind]
     notes = []
@@ -126,7 +128,9 @@ def show_group(log, key, pending=None, *, waiting=False, question=""):
             seconds=round(sum(a["seconds"] for a in event["attempts"]), 1),
             details=event,
         )
-        if event["role"] != "equity":
+        if event["output_type"] in ("Recall", "Supplement", "ChairOut"):
+            turn["notes"].insert(0, ("โจทย์ที่ยืนยัน", event["input"]["context"]["question"]))
+        elif event["role"] != "equity":
             turn["notes"].insert(0, ("คำถามจาก Qwen4", event["point"]))
         if event["output_type"] == "Agenda":
             order = event["draft"]["order"].split("-")

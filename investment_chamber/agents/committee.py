@@ -254,6 +254,12 @@ async def speak(agent, role, history, context):
             prompt["facts"] = {k: v.value for k, v in request.facts.items()}
         if isinstance(request, c.QuantIn):
             prompt["calculator"] = calculations(schema == m.Recheck)
+            if schema == m.Recheck:
+                prompt["point_instruction"] = (
+                    "Put the numeric answer only in the calculator fields. In point ask Equity a short Thai "
+                    "FOLLOW-UP QUESTION ending with '?' about uncertainty, e.g. กำไรส่วนนี้เกิดซ้ำได้ไหม? "
+                    "Never put the conclusion in point."
+                )
         if isinstance(request, c.DecisionIn):
             prompt["evidence"] = {k: v.value for k, v in request.cited_facts.items()}
         shape = schema.model_json_schema()
@@ -286,6 +292,8 @@ async def speak(agent, role, history, context):
                     "Ask ONE short Thai question ending in ? No numbers. "
                     + str(exc).splitlines()[0][:130]
                 )
+                if schema == m.Recheck:
+                    prompt["correction"] += " Use point: ต้องตรวจปัจจัยใดเพิ่มอีกบ้าง?"
                 attempt["rejected"] = prompt["correction"]
                 continue
             attempt["accepted"] = True
