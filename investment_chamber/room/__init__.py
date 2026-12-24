@@ -118,7 +118,7 @@ def preview(log):
     mount({{parentElement:document,data:{data}}})</script></html>"""
 
 
-def show_group(log, key, pending=None, *, waiting=False, question=""):
+def show_group(log, key, pending=None, *, waiting=False, question="", failure=None):
     """Render only messages emitted so far. There is no precomputed live transcript."""
     data = payload(log)
     data["group"] = True
@@ -130,7 +130,7 @@ def show_group(log, key, pending=None, *, waiting=False, question=""):
         )
         if event["output_type"] in ("Recall", "Supplement", "ChairOut"):
             turn["notes"].insert(0, ("โจทย์ที่ยืนยัน", event["input"]["context"]["question"]))
-        elif event["role"] != "equity":
+        elif event["role"] != "equity" and event.get("point"):
             turn["notes"].insert(0, ("คำถามจาก Qwen4", event["point"]))
         if event["output_type"] == "Agenda":
             order = event["draft"]["order"].split("-")
@@ -158,5 +158,8 @@ def show_group(log, key, pending=None, *, waiting=False, question=""):
             }
         )
         data["pending"] = "ready" if waiting else "busy"
+    if failure:
+        data["pending"] = "failed"
+        data["turns"][-1].update(failed=True, title="เกิดข้อผิดพลาด", claim=failure, notes=[])
     data["focus"] = {"id": key, "index": len(data["turns"]) - 1}
     player(data=data, key=key, width="stretch", height="content")

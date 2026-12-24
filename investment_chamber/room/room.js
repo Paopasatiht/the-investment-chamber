@@ -37,6 +37,7 @@ export default function mount({parentElement,data,setTriggerValue}) {
         <div class="analysts" role="group" aria-label="ทีมวิเคราะห์ของ Fund Manager"></div>
         <div class="risk-note"><b>ตรวจอิสระ</b><span>ผลของการกลับสำรอง H20 ต่อกำไร</span><span>รายงานตรงต่อ IC Chair</span></div>
       </div>
+      <div class="legend"><span>รอคิว</span><span>กำลังคิด</span><span>ตอบแล้ว</span><span>เกิดข้อผิดพลาด</span></div>
       <div class="hint">เลือกไอคอนเพื่อไปยังรอบที่ Agent นั้นพูด</div>
     </section>
     <section class="debate">
@@ -87,6 +88,8 @@ export default function mount({parentElement,data,setTriggerValue}) {
     const auto=Boolean(timer)
     stop()
     root.dataset.pending="yes"
+    cards[turns[i].role].dataset.state='busy'
+    cards[turns[i].role].querySelector('.speaking').textContent='กำลังคิด'
     root.querySelectorAll('button').forEach(b=>b.disabled=true)
     $('.source').textContent="Qwen4 · กำลังอ่านงบและตรวจคำตอบ…"
     $('.detail p').textContent=i===4?"วิเคราะห์รายได้และกำไรต่อหุ้น":"กำลังตรวจผล H20 และประเมินอัตรากำไรไตรมาสหน้า"
@@ -130,10 +133,30 @@ export default function mount({parentElement,data,setTriggerValue}) {
       paint()
     },turns[i].live?22000:8000)
   }
+  function paintCards(){
+    // A live meeting keeps advancing even when a previous message is being read.
+    const visible=data.group?turns:turns.slice(0,i+1)
+    const states={}
+    for(const turn of visible){
+      let status='done'
+      if(turn.failed||turn.error)status='failed'
+      else if(turn.pending)status=data.pending==='ready'?'idle':'busy'
+      else if(turn.live&&!turn.details)status=turn===turns[i]?'busy':'idle'
+      states[turn.role]=status
+    }
+    for(const [role,card] of Object.entries(cards)){
+      const status=states[role]||'idle'
+      const label={idle:'รอคิว',busy:'กำลังคิด',done:'ตอบแล้ว',failed:'ผิดพลาด'}[status]
+      card.dataset.state=status
+      card.setAttribute('aria-pressed',String(role===turns[i].role))
+      card.setAttribute('aria-label',roles[role]+' · '+duties[role]+' · '+label)
+      card.querySelector('.speaking').textContent=status==='done'?'กำลังดู':label
+    }
+  }
   function paint(){
     root.dataset.at=i
     const t=turns[i]
-    for(const [k,card] of Object.entries(cards)) card.setAttribute('aria-pressed',String(t.role===k))
+    paintCards()
     steps.forEach((b,j)=>{b.className=j<i?'past':'';b.setAttribute('aria-current',j===i?'step':'false')})
     $('.who .symbol').innerHTML=icon(t.role)
     $('.who b').textContent=roles[t.role]
@@ -143,7 +166,6 @@ export default function mount({parentElement,data,setTriggerValue}) {
     $('.extra').replaceChildren()
     if(data.group){
       $('.hint').textContent=data.pending?'เมื่อแต่ละคนตอบแล้ว กดไอคอนเพื่อดูข้อความได้':'บันทึกการประชุมจริง · เลือกผู้พูดเพื่อย้อนดู'
-      cards[t.role].querySelector('.speaking').textContent=t.pending?(data.pending==='ready'?'รอเริ่ม':'กำลังคิด'):'ผู้พูด'
     }
     $('.source').textContent=t.pending?(data.pending==='ready'?'Microsoft Agent Framework':'กำลังรอ Qwen4 บนเครื่อง…'):t.model?(data.group?'Qwen4 · ผ่านการตรวจ · ':'Qwen4 · ผ่านการตรวจ 3 ชั้น · ')+t.seconds+' วินาที':t.live?'Qwen4 บนเครื่อง':'บทจำลอง'
     if(t.error){
@@ -167,8 +189,10 @@ export default function mount({parentElement,data,setTriggerValue}) {
       $('dl').append(dt,dd)
     }
     $('.upnext').textContent=i===n-1?'จบการประชุม Q2  ·  พร้อมทบทวนคำคาด':'ผู้พูดถัดไป  →  '+roles[turns[i+1].role]
+    if(t.failed||t.error)$('.source').textContent='เกิดข้อผิดพลาด'
     if(data.pending){
       $('.upnext').textContent=data.pending==='ready'?'รอยืนยันโจทย์กับ IC Chair ก่อนส่งงานให้ทีม':'กำลังประชุม · ตอบแล้ว '+(n-1)+' ครั้ง'
+      if(data.pending==='failed')$('.upnext').textContent='หยุดการประมวลผล · ตอบแล้ว '+(n-1)+' ครั้ง'
       $('.play').disabled=true
       $('.controls').style.display='none'
     }

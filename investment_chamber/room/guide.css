@@ -1,0 +1,60 @@
+.guide{container-type:inline-size;background:#fff;color:#112d48;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Leelawadee UI",sans-serif;border:1px solid #d7e2ee;border-radius:18px;overflow:hidden;color-scheme:light}
+.guide *{box-sizing:border-box}
+.guide header{background:#112b46;padding:20px 26px;display:grid;grid-template-columns:1fr minmax(300px,36%);gap:4px 14px;color:white}
+.guide h2,.guide h3,.guide p{margin:0}
+.guide header small{letter-spacing:1px;font:600 12px/1.6 ui-monospace,monospace;color:#93e8d5}
+.guide h2{font-size:25px}
+.guide input{align-self:center;grid-area:1/2/3/3;border-radius:10px;border:none;padding:10px 14px;font:inherit;min-width:0;font-size:15px}
+.guide .layout{display:grid;grid-template-columns:minmax(228px,23%) 1fr}
+.guide button{font:inherit;color:inherit;cursor:pointer;border:none;background:transparent;border-radius:9px;padding:8px 12px}
+.guide button:focus-visible,.guide input:focus-visible{outline:3px solid #ffb543;outline-offset:-3px}
+.guide nav{background:#f3f7fb;display:grid;align-content:start;padding:12px;gap:3px}
+.guide nav button{text-align:left;line-height:1.4}
+.guide nav span,.guide small{display:block;font-size:14px}
+.guide nav span{color:#415975}
+.guide button:hover{background:#dceafc}
+.guide button[aria-pressed=true]{background:#1655a6;color:white}
+.guide button[aria-pressed=true] span{color:#e5f2ff}
+.guide article{padding:24px clamp(18px,4cqw,60px);max-width:1000px;width:100%;margin:auto;align-self:start;min-width:0}
+.guide article>small{font-weight:bold;color:#146652}
+.guide h3{font-size:clamp(21px,2.2cqw,29px);line-height:1.4;margin:6px 0 12px}
+.guide p{font-size:clamp(16px,1.4cqw,19px);text-wrap:pretty}
+.guide .visual{border-radius:15px;background:#102e49;color:#f4fbff;padding:22px 18px;margin:18px 0;text-align:center}
+.guide .chain,.guide .shares,.guide .cents,.guide .options{display:flex;align-items:center;justify-content:center;gap:10px}
+.guide .chain>span{font-size:24px;color:#8edec8}
+.guide .tile{padding:12px;background:#1d4263;border-radius:11px;flex:1}
+.guide .tile b,.guide .result b{display:block;color:#8ef3ce;font-size:clamp(17px,2cqw,24px)}
+.guide .equation{font-weight:650;font-size:clamp(16px,2cqw,23px);margin:8px 0 14px}
+.guide .options button{border:1px solid #8fbedc;font-size:15px;padding:6px 12px}
+.guide .options button:hover,.guide .options button[aria-pressed=true]{color:#12344f;background:#a2f1d6}
+.guide .cents i{height:20px;background:#70e3c0;width:18%;border-radius:5px}
+.guide .cents i.off{border:1px dashed #abe2de;background:none}
+.guide .result{margin-top:16px}
+.guide .result b{display:inline}
+.guide .bar div:first-child{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px}
+.guide .rail{height:16px;border-radius:5px;background:#385877;margin-top:5px;overflow:hidden}
+.guide .rail div{height:100%;background:#8ebfff}
+.guide .bar+.bar{margin-top:18px}
+.guide .bar+.bar .rail div{background:#6ae2bc}
+.guide aside{padding:12px 16px;border-left:4px solid #168068;background:#e9f8f4;color:#114a43;margin:16px 0 8px}
+.guide .next{color:#1552a6;font-weight:650;display:block;margin-left:auto}
+@container(max-width:810px){
+ .guide header,.guide .layout{display:block}
+ .guide header{padding:15px}
+ .guide input{width:100%;margin-top:8px}
+ .guide nav{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px}
+ .guide nav button{font-size:13px;text-align:center;line-height:1.25;padding:9px 3px;overflow-wrap:anywhere}
+ .guide nav span{display:none}
+ .guide article{padding:16px}
+}
+@container(max-width:535px){
+ .guide .chain{flex-direction:column;gap:4px}
+ .guide .chain>span{transform:rotate(90deg);line-height:1}
+ .guide .tile{padding:6px;width:100%}
+ .guide .shares{display:grid;grid-template-columns:1fr 1fr}
+ .guide .visual{padding:14px}
+ .guide nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .guide nav button{padding:7px 2px}
+ .guide header small{font-size:10px}
+ .guide .bar{font-size:14px}
+}
