@@ -105,3 +105,41 @@ seconds วัดเวลาต่อคำขอ ส่วน tokens_per_secon
 ```
 
 pytest ใช้เซิร์ฟเวอร์จำลองในเครื่อง จึงต้องเปิดโมเดลจริงเพื่อวัดประสิทธิภาพโดยเฉพาะ
+
+## 04.3 · Equity Analyst บน Qwen4
+
+เมื่อเซิร์ฟเวอร์จาก 04.2 พร้อมแล้ว ให้เปิดอีก Terminal ในโฟลเดอร์นี้
+ขั้นนี้ใช้ Microsoft Agent Framework ผ่าน OpenAI-compatible API เฉพาะ 127.0.0.1
+เว็บ Streamlit ยังเป็นบทจำลองเดิม
+
+```bash
+uv sync --locked --all-extras
+.venv/bin/python -m investment_chamber.agents.equity --quarter Q2
+.venv/bin/python -m investment_chamber.agents.equity --quarter Q3
+```
+
+ผลล่าสุดแต่ละงวดอยู่ใน runs/equity-Q2.json และ runs/equity-Q3.json
+อ่าน attempts เพื่อดูเวลาต่อครั้งและชั้นที่ปฏิเสธคำตอบ หากไม่ผ่าน 3 ครั้ง จะจบด้วย blocked โดยไม่มีรายงาน
+ข้อมูลมี EPS ที่รายงาน ประมาณการ EPS รายได้ และรายได้ปีก่อน เครื่องคิดเลขส่งส่วนต่างให้โมเดลช่วยตีความ
+โมเดลคืนค่าที่เลือก ทิศทาง ชื่อหลักฐาน และหัวข้อที่ควรตรวจต่อ
+ตรวจชนิดข้อมูลด้วย Pydantic ตรวจงวดและชื่อหลักฐานกับชุดข้อมูลพร้อมเลขหน้า แล้วตรวจค่าจริงและทิศทางซ้ำ
+Python สร้างรายงานไทยแบบกำหนดรูปประโยคและคำนวณเปอร์เซ็นต์เอง
+การตรวจอ้างอิงอาศัยไฟล์ข้อมูลใน repo และไม่ได้ดาวน์โหลดเอกสารใหม่ขณะรัน
+ระบบนี้ยังสรุปไม่ได้ว่ารายการพิเศษอธิบายส่วนต่างได้แค่ไหน
+
+### Pydantic output ของแต่ละบทบาท
+
+ระบบเลือก schema ตามบทบาทและงานจาก `OUTPUT_BY_TASK` ก่อนรับข้อความเข้าที่ประชุม
+ทุก schema ปฏิเสธฟิลด์ส่วนเกินและใช้ strict mode
+
+| บทบาท | ผลลัพธ์ |
+| --- | --- |
+| IC Chair | Agenda เปิดประชุม และ ChairOut ลงมติ |
+| Fund Manager | Assignments มอบหมายงาน และ ManagerOut สรุปข้อเสนอ |
+| Equity Analyst | EquityOut รายงาน และ EquityReply ตอบข้อซักถาม |
+| Macro Analyst | MacroOut |
+| Quant Analyst | QuantOut |
+| Risk | RiskOut |
+
+ใน 04.3 เฉพาะรายงาน Equity Analyst เรียก Qwen จริง โดยตรวจ EquityDraft ก่อนสร้าง EquityOut
+ส่วนการซ้อมประชุมยังใช้ข้อมูลจำลองที่ผ่าน schema เดียวกัน

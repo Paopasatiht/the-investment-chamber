@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from investment_chamber.schemas.contracts import (
+    OUTPUT_BY_TASK,
     Agenda,
     Assignments,
     ChairIn,
@@ -47,8 +48,7 @@ def run(q, challenge, lesson=""):
     log = []
 
     def step(role, request, example, allowed=()):
-        # Replace example.model_dump_json() with the model response in Task 04.
-        out = validate(example.model_dump_json(), type(example), allowed)
+        out = validate(example.model_dump_json(), OUTPUT_BY_TASK[role, type(request)], allowed)
         log.append(
             {
                 "step": len(log) + 1,

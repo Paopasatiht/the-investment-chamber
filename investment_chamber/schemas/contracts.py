@@ -1,6 +1,6 @@
 """Typed messages for one NVIDIA meeting. Routing belongs to the host."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -142,3 +142,57 @@ class DecisionIn(Message):
 class ChairOut(Finding):
     verdict: Literal["supported", "partly_supported", "insufficient_evidence"]
     unresolved: list[Text]
+
+
+EvidenceKey = Literal["eps_non_gaap", "adjusted_eps_estimate", "revenue", "revenue_prior_year"]
+EQUITY_KEYS = get_args(EvidenceKey)
+
+
+class EquityDraft(Message):
+    quarter: Literal["Q2", "Q3"]
+    eps_non_gaap: float
+    adjusted_eps_estimate: float
+    revenue: int
+    revenue_prior_year: int
+    eps_vs_estimate: Literal["above", "below", "equal"]
+    revenue_yoy: Literal["up", "down", "flat"]
+    evidence: list[EvidenceKey] = Field(min_length=4, max_length=4)
+    follow_up: Literal["special_items", "cash_flow", "concentration"]
+
+
+class AcceptedAttempt(Message):
+    seconds: float = Field(ge=0)
+    accepted: Literal[True]
+
+
+class FailedAttempt(Message):
+    seconds: float = Field(ge=0)
+    rejected: Literal["schema", "evidence", "numerical"]
+    reason: Text
+
+
+class EquitySuccess(Message):
+    status: Literal["validated"] = "validated"
+    attempts: list[FailedAttempt | AcceptedAttempt]
+    draft: EquityDraft
+    report: EquityOut
+    sources: dict[str, Text]
+
+
+class EquityBlocked(Message):
+    status: Literal["blocked"] = "blocked"
+    attempts: list[FailedAttempt]
+
+
+# Choose the receiving contract from role and task, never from model-supplied type names.
+OUTPUT_BY_TASK: dict[tuple[str, type[Message]], type[Message]] = {
+    ("chair", ChairIn): Agenda,
+    ("chair", DecisionIn): ChairOut,
+    ("manager", ManagerIn): Assignments,
+    ("manager", SynthesisIn): ManagerOut,
+    ("macro", MacroIn): MacroOut,
+    ("quant", QuantIn): QuantOut,
+    ("equity", EquityIn): EquityOut,
+    ("equity", ReplyIn): EquityReply,
+    ("risk", RiskIn): RiskOut,
+}
