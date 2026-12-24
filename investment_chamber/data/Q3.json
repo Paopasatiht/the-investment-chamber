@@ -84,5 +84,19 @@
       "value": 2,
       "ref": "https://nvidianews.nvidia.com/_gallery/download_pdf/691e34d93d633290a88deeef/#page=1"
     }
+  },
+  "review_evidence": {
+    "data_center_usd_m": {
+      "value": 51215,
+      "ref": "https://s201.q4cdn.com/141608511/files/doc_financials/2026/Q326/Q3FY26-CFO-Commentary.pdf"
+    },
+    "china_h20_usd_m_approx": {
+      "value": 50,
+      "sources": [
+        "https://www.sec.gov/Archives/edgar/data/1045810/000104581025000230/nvda-20251026.htm",
+        "https://statwonk.com/earnings/NVDA/nvda-ir-q3-2026/",
+        "https://www.scmp.com/tech/tech-war/article/3333540/nvidia-revenue-soars-despite-disappointment-china-market-amid-export-restrictions"
+      ]
+    }
   }
 }
