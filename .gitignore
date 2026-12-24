@@ -24,3 +24,10 @@ traces/
 outputs/
 .venv-*/
 .venv-edgar
+
+# Local assistant configuration and private execution data
+/.agents/
+/.codex/
+*.db-*
+*.sqlite-*
+*.sqlite3-*
