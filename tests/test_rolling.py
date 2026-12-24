@@ -54,6 +54,7 @@ def test_sec_input(monkeypatch, tmp_path):
     import sec_edgar_api
 
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TIC_SEC_EMAIL", raising=False)
     called = []
 
     def load(self, cik):
@@ -64,7 +65,9 @@ def test_sec_input(monkeypatch, tmp_path):
     data = f.fetch("IBM-FY2024-Q3", "analyst@example.com")
     assert called == ["0000051143"]
     assert "example.com" not in json.dumps(data)
-    assert f.fetch("IBM-FY2024-Q3") == data
+    cached = f.fetch("IBM-FY2024-Q3")
+    assert cached["provider"] == "cache"
+    assert cached["facts"] == data["facts"]
     with pytest.raises(ValueError):
         f.fetch("IBM-FY2024-Q3", upload=json.dumps(report()))
     with pytest.raises(ValueError):
@@ -114,6 +117,7 @@ def test_mcp(monkeypatch):
     import sys
 
     monkeypatch.setenv("TIC_MCP_PYTHON", sys.executable)
+    monkeypatch.setattr(f, "_blocked_until", 0)
     monkeypatch.setattr(
         subprocess, "run", lambda *a, **kw: SimpleNamespace(stderr="403", stdout="{}")
     )
@@ -126,4 +130,7 @@ def test_mcp(monkeypatch):
             stderr="", stdout='{"success":true,"companies":[{"name":"Apple"}]}'
         ),
     )
+    with pytest.raises(ValueError, match="พักคำขอ"):
+        f.mcp_lookup("Apple", "analyst@example.com")
+    monkeypatch.setattr(f, "_blocked_until", 0)
     assert f.mcp_lookup("Apple", "analyst@example.com")[0]["name"] == "Apple"

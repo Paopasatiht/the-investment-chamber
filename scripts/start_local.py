@@ -19,6 +19,10 @@ def serve():
     with socket.socket() as s:
         try:
             s.bind(("127.0.0.1", 8080))
+        except PermissionError as exc:
+            raise SystemExit(
+                "Permission denied opening localhost:8080. Check sandbox restrictions."
+            ) from exc
         except OSError as exc:
             raise SystemExit(
                 "Port 8080 is busy. Stop the existing server before starting a new one."

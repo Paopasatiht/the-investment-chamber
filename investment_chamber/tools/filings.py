@@ -3,12 +3,22 @@
 import hashlib
 import io
 import json
+import os
 import re
+import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime
+from functools import partial
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+from dotenv import dotenv_values
+
+from investment_chamber.tools import statements as st
 
 CACHE = Path("runs/filings")
 KNOWN = {
@@ -23,21 +33,76 @@ KNOWN = {
     "AMZN": ("Amazon", 1018724),
     "META": ("Meta Platforms", 1326801),
 }
-REV = (
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "Revenues",
-    "SalesRevenueNet",
-    "RevenueFromContractWithCustomerIncludingAssessedTax",
-)
+
+_gate = threading.Lock()
+_blocked_until = 0.0
+
+
+def pause_sec():
+    global _blocked_until
+    with _gate:
+        _blocked_until = time.monotonic() + 600
+
+
+def pace():
+    with _gate:
+        if time.monotonic() < _blocked_until:
+            raise ValueError("พักคำขอ SEC หลัง HTTP 403/429 กรุณาตรวจเครือข่ายและอีเมล")
+        time.sleep(0.25)
+
+
+def email(contact=""):
+    return (
+        contact or os.getenv("TIC_SEC_EMAIL") or dotenv_values(".env").get("TIC_SEC_EMAIL") or ""
+    ).strip()
+
+
+def identity(contact):
+    if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", contact, re.ASCII):
+        raise ValueError("กำหนด TIC_SEC_EMAIL หรือกรอกอีเมลติดต่อ SEC")
+    return "The Investment Chamber/1.0 " + contact
+
+
+def directory(contact):
+    return list(
+        json.loads(download("https://www.sec.gov/files/company_tickers.json", contact)).values()
+    )
+
+
+def resolve_name(name, contact):
+    def canonical(text):
+        return re.sub(
+            r"\s+(INC|CORP|CORPORATION|LTD|PLC)$",
+            "",
+            re.sub(r"[^A-Z0-9]+", " ", text.upper()).strip(),
+        )
+
+    query = canonical(name)
+    try:
+        entries = directory(contact)
+    except ValueError as e:
+        if "403" in str(e) or "429" in str(e):
+            raise
+        entries = [
+            {"ticker": t, "title": c["name"]}
+            for c in mcp_lookup(name, contact)
+            for t in c["tickers"]
+        ]
+    exact = {
+        r["ticker"]
+        for r in entries
+        if r["ticker"] == name.upper() or canonical(r["title"]) == query
+    }
+    if len(exact) != 1:
+        raise ValueError("ชื่อไม่ตรงหรือมีหลายสัญลักษณ์ โปรดระบุ ticker")
+    return exact.pop()
 
 
 def download(url, contact=""):
     agent = "The Investment Chamber/1.0"
     if "sec.gov/" in url:
-        if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", contact, re.ASCII):
-            raise ValueError("กรอกอีเมลติดต่อสำหรับ SEC ในช่องด้านบน หรือใช้ไฟล์ Company Facts จาก SEC")
-        agent += " " + contact
-        time.sleep(0.25)
+        agent = identity(contact)
+        pace()
     try:
         with urlopen(Request(url, headers={"User-Agent": agent}), timeout=25) as response:
             body = response.read(65000001)
@@ -45,6 +110,8 @@ def download(url, contact=""):
                 raise ValueError("ไฟล์งบใหญ่เกินกำหนด")
             return body
     except HTTPError as exc:
+        if "sec.gov/" in url and exc.code in (403, 429):
+            pause_sec()
         raise ValueError(f"แหล่งทางการตอบ HTTP {exc.code} ลองใช้ไฟล์จาก SEC หรือเปิดงวดที่เก็บไว้") from exc
     except (TimeoutError, URLError) as exc:
         raise ValueError("ติดต่อแหล่งข้อมูลไม่ได้ โปรดลองใหม่") from exc
@@ -61,11 +128,9 @@ def split(key):
 def issuer(symbol, contact):
     if symbol in KNOWN:
         return KNOWN[symbol]
-    raw = json.loads(download("https://www.sec.gov/files/company_tickers.json", contact))
+    raw = directory(contact)
     matches = [
-        (r["title"], int(r["cik_str"]))
-        for r in raw.values()
-        if r["ticker"] == symbol.replace(".", "-")
+        (r["title"], int(r["cik_str"])) for r in raw if r["ticker"] == symbol.replace(".", "-")
     ]
     if len(matches) != 1:
         raise ValueError("ค้นไม่พบสัญลักษณ์นี้ใน SEC")
@@ -93,116 +158,41 @@ def package(key, company, release, end, url, vals, method, extra=None):
     }
 
 
-def sec(key, raw, cik):
-    _, year, q = split(key)
+def sec(key, raw, cik, *, as_of=None):
+    symbol, year, q = split(key)
     if int(raw["cik"]) != cik:
         raise ValueError("CIK ไม่ตรงกับหุ้นที่เลือก")
     tags = raw["facts"].get("us-gaap", {})
-
-    def rows(tag, y, n):
-        unit = "USD/shares" if tag == "EarningsPerShareDiluted" else "USD"
-        for row in tags.get(tag, {}).get("units", {}).get(unit, []):
-            if (
-                str(row.get("fy")) != str(y)
-                or row.get("fp") != ("FY" if n == 4 else f"Q{n}")
-                or row.get("form") != ("10-K" if n == 4 else "10-Q")
-                or not row.get("start")
-            ):
-                continue
-            if not re.fullmatch(r"\d{10}-\d{2}-\d{6}", row["accn"]):
-                continue
-            days = (date.fromisoformat(row["end"]) - date.fromisoformat(row["start"])).days + 1
-            yield row, days
-
-    def link(row):
-        a = row["accn"]
-        return f"https://www.sec.gov/Archives/edgar/data/{cik}/{a.replace('-', '')}/{a}-index.html"
-
-    def select(tag, y, n, low, high, acc=None):
-        items = [
-            r for r, d in rows(tag, y, n) if low <= d <= high and (not acc or r["accn"] == acc)
-        ]
-        if not items:
-            return None
-        first = min(r["filed"] for r in items)
-        items = [r for r in items if r["filed"] == first]
-        last = max(r["end"] for r in items)
-        items = [r for r in items if r["end"] == last]
-        if len({r["val"] for r in items}) != 1:
-            raise ValueError("พบหลายค่าของรายการเดียวกันในงบ")
-        return items[0]
-
-    def get(tag, y, acc=None):
-        row = select(tag, y, q, 75, 105, acc)
-        if q == 4 and row:
-            annual = select(tag, y, 4, 350, 380, acc)
-            if not annual or annual["end"] != row["end"]:
-                row = None
-        if row and (
-            date.fromisoformat(row["filed"]) - date.fromisoformat(row["end"])
-        ).days in range(181):
-            return row["val"], row, None
-        if q == 4 and tag != "EarningsPerShareDiluted":
-            annual = select(tag, y, 4, 350, 380, acc)
-            nine = select(tag, y, 3, 255, 290)
-            if (
-                annual
-                and nine
-                and annual["start"] == nine["start"]
-                and nine["filed"] < annual["filed"]
-                and 75
-                <= (date.fromisoformat(annual["end"]) - date.fromisoformat(nine["end"])).days
-                <= 105
-                and 0
-                <= (date.fromisoformat(annual["filed"]) - date.fromisoformat(annual["end"])).days
-                <= 180
-            ):
-                return annual["val"] - nine["val"], annual, nine
-        return None
-
-    for tag in REV:
-        res = get(tag, year)
-        if res:
-            break
-    else:
-        raise ValueError("ไม่พบรายได้งวดนี้ใน 10-Q หรือ 10-K แบบ US GAAP ที่รองรับ")
-    revenue, filing, nine = res
-    extra = [link(nine)] if nine else []
-    vals = {"revenue": revenue / 1e6}
-    prior = get(tag, year - 1)
-    if prior and prior[1]["filed"] < filing["filed"] and prior[0] > 0:
-        vals["revenue_prior_year"] = prior[0] / 1e6
-        extra.extend(link(r) for r in prior[1:] if r)
-    for field, t in [
-        ("net_income_gaap", "NetIncomeLoss"),
-        ("eps_gaap", "EarningsPerShareDiluted"),
-        ("gross_margin_gaap_pct", "GrossProfit"),
-    ]:
-        result = get(t, year, filing["accn"])
-        if result and result[1]["end"] == filing["end"]:
-            if result[2]:
-                extra.append(link(result[2]))
-            vals[field] = (
-                round(result[0] / revenue * 100, 2)
-                if field.endswith("_pct") and revenue
-                else result[0]
-                if field == "eps_gaap"
-                else result[0] / 1e6
-            )
-    return package(
+    instant = st.cutoff(as_of)
+    metrics = st.quarter(tags, cik, symbol, year, q, instant)
+    if not metrics:
+        raise ValueError("ไม่พบรายได้งวดนี้ใน 10-Q หรือ 10-K ณ เวลาประชุม")
+    revenue = metrics["revenue"]
+    prior = st.quarter(tags, cik, symbol, year - 1, q, instant).get("revenue")
+    if prior and prior.filed < revenue.filed and prior.end < revenue.start:
+        metrics["revenue_prior_year"] = prior
+    refs = list(
+        dict.fromkeys(
+            str(i.ref) for m in metrics.values() for i in m.inputs if i.ref != revenue.ref
+        )
+    )
+    data = package(
         key,
         raw["entityName"],
-        filing["filed"],
-        filing["end"],
-        link(filing),
-        vals,
-        "SEC · " + tag + (" · ปีเต็มลบเก้าเดือน" if nine else " · งวดสามเดือน"),
-        list(dict.fromkeys(extra)),
+        revenue.filed.isoformat(),
+        revenue.end.isoformat(),
+        str(revenue.ref),
+        {"revenue": revenue.value},
+        "SEC · " + revenue.method,
+        refs,
     )
+    data["facts"] = {k: m.model_dump(mode="json") for k, m in metrics.items()}
+    return st.validate(data, instant)
 
 
 def apple(key):
     from pypdf import PdfReader
+    from pypdf.errors import PyPdfError
 
     symbol, y, q = split(key)
     if symbol != "AAPL":
@@ -221,7 +211,10 @@ def apple(key):
         if not pdf or not pub or f"fy{y}-q{q}/" not in pdf[1].lower():
             continue
         link = "https://www.apple.com" + pdf[1]
-        text = " ".join(PdfReader(io.BytesIO(download(link))).pages[0].extract_text().split())
+        try:
+            text = " ".join(PdfReader(io.BytesIO(download(link))).pages[0].extract_text().split())
+        except (PyPdfError, IndexError) as exc:
+            raise ValueError("อ่าน PDF ไม่ได้") from exc
         dt = re.search(r"([A-Za-z]+ \d+, 20\d\d)", text)
         if not dt or "Three Months Ended" not in text or "In millions" not in text:
             raise ValueError("ตรวจหัวตาราง Apple ไม่ผ่าน")
@@ -249,6 +242,8 @@ def apple(key):
             {
                 "revenue": rev,
                 "revenue_prior_year": prior,
+                "operating_income": numbers("Operating income")[0],
+                "gross_profit": numbers("Gross margin")[0],
                 "gross_margin_gaap_pct": round(numbers("Gross margin")[0] * 100 / rev, 2),
                 "net_income_gaap": numbers("Net income")[0],
                 "eps_gaap": numbers("Diluted")[0],
@@ -265,76 +260,171 @@ def fingerprint(obj):
 
 def company_facts(cik, contact):
     from requests import RequestException
+    from requests.adapters import HTTPAdapter
+    from requests.exceptions import SSLError, Timeout
     from sec_edgar_api import EdgarAPIError, EdgarClient
 
-    if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", contact, re.ASCII):
-        raise ValueError("กรอกอีเมลสำหรับ SEC หรือแนบ Company Facts JSON")
-    client = EdgarClient(user_agent=f"The Investment Chamber {contact}")
+    agent = identity(contact)
+    pace()
+    client = EdgarClient(user_agent=agent)
+    # Version 1.1.0 retries 429 by default and does not set a timeout.
+    client._session.mount("https://", HTTPAdapter(max_retries=0))
+    client._session.get = partial(client._session.get, timeout=(8, 35))
     try:
         return client.get_company_facts(cik=f"{cik:010d}")
-    except (EdgarAPIError, RequestException) as exc:
-        raise ValueError(
-            "SEC ปฏิเสธคำขอ (403) ลองนำเข้าไฟล์ Company Facts"
-            if "403" in str(exc)
-            else "ยังดึงข้อมูล SEC ไม่สำเร็จ"
-        ) from exc
+    except EdgarAPIError as exc:
+        status = re.search(r"\b([45]\d\d)\b", str(exc))
+        if status and status[1] in ("403", "429"):
+            pause_sec()
+        raise ValueError("data.sec.gov HTTP " + (status[1] if status else "error")) from None
+    except SSLError:
+        raise ValueError("data.sec.gov TLS certificate") from None
+    except Timeout:
+        raise ValueError("data.sec.gov timeout") from None
+    except RequestException as exc:
+        detail = "DNS" if "NameResolution" in str(exc) else "network/proxy"
+        raise ValueError("data.sec.gov " + detail) from None
+    finally:
+        client._session.close()
 
 
-def fetch(key, contact="", upload=None):
-    symbol, _, _ = split(key)
-    path = CACHE / (key + ".json")
-    if path.exists() and upload is None:
-        saved = json.loads(path.read_text())
-        if saved["data"]["key"] != key or saved["digest"] != fingerprint(saved["data"]):
-            raise ValueError("ข้อมูลที่เก็บไว้เปลี่ยนไป")
-        return saved["data"]
-    data = None
-    if symbol == "AAPL" and upload is None:
-        try:
-            data = apple(key)
-        except ValueError:
-            if not contact:
-                raise
-    if data is None:
-        _, cik = issuer(symbol, contact)
-        raw = json.loads(upload) if upload is not None else company_facts(cik, contact)
-        data = sec(key, raw, cik)
-        if upload is not None:
-            data["method"] += " · นำเข้าโดยผู้ใช้ ยังไม่ตรวจออนไลน์"
-    if upload is None:
-        CACHE.mkdir(parents=True, exist_ok=True)
-        with path.open("x") as f:
-            json.dump({"data": data, "digest": fingerprint(data)}, f)
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    read: Callable[[], dict]
+
+
+def cached(path, key):
+    if not path.exists():
+        raise ValueError("ไม่มีงบในเครื่อง")
+    saved = json.loads(path.read_text())
+    data = saved["data"]
+    if data["key"] != key or saved["digest"] != fingerprint(data) or "นำเข้า" in data["method"]:
+        raise ValueError("ตรวจ cache ไม่ผ่าน")
+    if data["method"].startswith("SEC") and not data["facts"]["revenue"].get("inputs"):
+        raise ValueError("cache SEC รุ่นเก่าขาด accession")
     return data
 
 
+def store(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        json.dump({"data": data, "digest": fingerprint(data)}, out)
+    Path(out.name).replace(path)
+
+
+IR = {"AAPL": apple}
+
+
+def fetch(key, contact="", upload=None, *, as_of=None, local=None):
+    symbol, _, _ = split(key)
+    contact = email(contact)
+    instant = st.cutoff(as_of)
+    path = CACHE / (key + ".json")
+    if upload is not None:
+        _, cik = issuer(symbol, contact)
+        data = sec(key, json.loads(upload), cik, as_of=instant)
+        data["method"] += " · นำเข้าโดยผู้ใช้ ยังไม่ตรวจออนไลน์"
+        return data
+
+    def edgar():
+        try:
+            _, cik = issuer(symbol, contact)
+        except ValueError as exc:
+            if "403" in str(exc) or "429" in str(exc):
+                raise
+            # MCP can resolve identity, but its latest financials lack period contexts.
+            ids = {int(c["cik"]) for c in mcp_lookup(symbol, contact) if symbol in c["tickers"]}
+            if len(ids) != 1:
+                raise ValueError("SEC/MCP ไม่ยืนยัน CIK") from exc
+            cik = ids.pop()
+        return sec(key, company_facts(cik, contact), cik, as_of=instant)
+
+    providers = [Provider("SEC", edgar)]
+    if symbol in IR:
+        providers.append(Provider("IR", partial(IR[symbol], key)))
+    providers.extend(
+        [
+            Provider("cache", partial(cached, file, key))
+            for file in (CACHE / "sec" / path.name, path)
+        ]
+    )
+    if local:
+        providers.append(Provider("cache", local))
+    errors = []
+    for provider in providers:
+        try:
+            data = provider.read()
+            if data["key"] != key:
+                raise ValueError("ผิดงวด")
+            st.validate(st.enrich(data), instant)
+        except (ValueError, TypeError, KeyError, OSError, AttributeError, ArithmeticError) as exc:
+            if str(exc) == "ไม่มีงบในเครื่อง":
+                continue
+            errors.append(
+                provider.name
+                + " · "
+                + (str(exc) if type(exc) is ValueError else type(exc).__name__)
+            )
+            continue
+        if provider.name != "cache":
+            try:
+                store(CACHE / "sec" / path.name if provider.name == "SEC" else path, data)
+            except OSError:
+                errors.append("เขียน cache ไม่ได้")
+        data["provider"] = provider.name
+        if errors:
+            data["fallback"] = errors
+        return data
+    raise ValueError(" | ".join([*errors, "ไม่มีงบในเครื่องที่ยืนยันได้"]))
+
+
 def mcp_lookup(query, contact, form=""):
-    import os
     import shutil
     import subprocess
 
-    if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", contact, re.ASCII):
-        raise ValueError("กรอกอีเมลติดต่อ SEC ก่อนค้นผ่าน MCP")
+    agent = identity(email(contact))
     if not query.strip() or form not in ("", "10-K", "10-Q"):
         raise ValueError("กรอกชื่อบริษัทหรือสัญลักษณ์")
-    program = os.getenv("TIC_MCP_PYTHON")
+    program = os.getenv("TIC_MCP_PYTHON") or dotenv_values(".env").get("TIC_MCP_PYTHON")
     if not program:
         cmd = shutil.which("sec-edgar-mcp")
         program = Path(cmd).with_name("python") if cmd else Path.cwd() / ".venv-edgar/bin/python"
     if not Path(program).is_file():
         raise ValueError("ยังไม่พบ SEC EDGAR MCP โปรดตั้ง TIC_MCP_PYTHON ตาม README")
     try:
+        pace()
         proc = subprocess.run(
             [str(program), str(Path(__file__).with_name("edgar_bridge.py")), query.strip(), form],
             check=True,
             capture_output=True,
             text=True,
             timeout=65,
-            env={**os.environ, "SEC_EDGAR_USER_AGENT": "The Investment Chamber " + contact},
+            env={
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if k.upper()
+                    in {
+                        "PATH",
+                        "HOME",
+                        "HTTP_PROXY",
+                        "HTTPS_PROXY",
+                        "NO_PROXY",
+                        "ALL_PROXY",
+                        "SSL_CERT_FILE",
+                        "REQUESTS_CA_BUNDLE",
+                        "TMPDIR",
+                    }
+                },
+                "SEC_EDGAR_USER_AGENT": agent,
+            },
         )
-        if "403" in proc.stderr:
-            raise ValueError("SEC ตอบ 403 ผ่าน MCP จึงยังยืนยันเอกสารไม่ได้")
         result = json.loads(proc.stdout)
+        denied = re.search(r"\b(403|429)\b", proc.stderr + " " + str(result.get("error", "")))
+        if denied:
+            pause_sec()
+            raise ValueError(f"SEC ตอบ {denied[1]} ผ่าน MCP จึงยังยืนยันเอกสารไม่ได้")
         if not result.get("success"):
             raise ValueError("MCP ไม่พบข้อมูลที่ตรวจสอบได้")
         return result["filings" if form else "companies"]

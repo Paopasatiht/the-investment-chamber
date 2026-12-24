@@ -8,7 +8,8 @@ dependencies = [
     "pypdf>=6,<7",
     "pyrate-limiter>=3.7,<4",
     "python-dotenv==1.2.4",
-    "sec-edgar-api>=1.1.0",
+    "requests>=2.32,<3",
+    "sec-edgar-api==1.1.0",
     "streamlit==1.69.0",
 ]
 

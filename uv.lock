@@ -989,6 +989,7 @@ dependencies = [
     { name = "pypdf" },
     { name = "pyrate-limiter" },
     { name = "python-dotenv" },
+    { name = "requests" },
     { name = "sec-edgar-api" },
     { name = "streamlit" },
 ]
@@ -1023,7 +1024,8 @@ requires-dist = [
     { name = "pypdf", specifier = ">=6,<7" },
     { name = "pyrate-limiter", specifier = ">=3.7,<4" },
     { name = "python-dotenv", specifier = "==1.2.4" },
-    { name = "sec-edgar-api", specifier = ">=1.1.0" },
+    { name = "requests", specifier = ">=2.32,<3" },
+    { name = "sec-edgar-api", specifier = "==1.1.0" },
     { name = "streamlit", specifier = "==1.69.0" },
 ]
 provides-extras = ["agents", "tracing"]
