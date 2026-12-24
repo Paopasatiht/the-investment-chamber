@@ -28,7 +28,7 @@ export default function mount({parentElement,data,setTriggerValue}) {
   }
   root.innerHTML=`
     <header><div class="logo">${icon('logo')}</div><div><b>The Investment Chamber</b>
-      <small>NVIDIA &nbsp; / &nbsp; Q2 FY2026</small></div><span class="tag">${data.live?'Equity · Qwen4 บนเครื่อง':'บทจำลอง · 6 Agents'}</span></header>
+      <small>NVIDIA &nbsp; / &nbsp; Q2 FY2026</small></div><span class="tag">${data.group?'Group Chat · Qwen4 × 6':data.live?'Equity · Qwen4 บนเครื่อง':'บทจำลอง · 6 Agents'}</span></header>
     <div class="workspace">
     <section class="map">
       <div class="sectionhead"><strong>A3</strong><h2>โครงสร้างทีม</h2><small>Hierarchical</small></div>
@@ -66,6 +66,7 @@ export default function mount({parentElement,data,setTriggerValue}) {
     b.querySelector('b').textContent=label
     b.querySelector('small').textContent=duties[k]
     const indices=turns.flatMap((turn,j)=>turn.role===k?[j]:[])
+    b.disabled=!indices.length
     b.title=label+' · ขั้นที่ '+indices.map(j=>j+1).join(', ')
     b.onclick=()=>go(indices.find(j=>j>i)??indices[0])
     $('.tree').append(b)
@@ -141,7 +142,11 @@ export default function mount({parentElement,data,setTriggerValue}) {
     $('.detail p').textContent=t.claim
     $('.body').scrollTop=0
     $('.extra').replaceChildren()
-    $('.source').textContent=t.model?'Qwen4 · ผ่านการตรวจ 3 ชั้น · '+t.seconds+' วินาที':t.live?'Qwen4 บนเครื่อง':'บทจำลอง'
+    if(data.group){
+      $('.hint').textContent=data.pending?'เมื่อแต่ละคนตอบแล้ว กดไอคอนเพื่อดูข้อความได้':'บันทึกการประชุมจริง · เลือกผู้พูดเพื่อย้อนดู'
+      cards[t.role].querySelector('.speaking').textContent=t.pending?(data.pending==='ready'?'รอเริ่ม':'กำลังคิด'):'ผู้พูด'
+    }
+    $('.source').textContent=t.pending?(data.pending==='ready'?'Microsoft Agent Framework':'กำลังรอ Qwen4 บนเครื่อง…'):t.model?(data.group?'Qwen4 · ผ่านการตรวจ · ':'Qwen4 · ผ่านการตรวจ 3 ชั้น · ')+t.seconds+' วินาที':t.live?'Qwen4 บนเครื่อง':'บทจำลอง'
     if(t.error){
       stop()
       $('.detail p').textContent=t.error
@@ -163,6 +168,11 @@ export default function mount({parentElement,data,setTriggerValue}) {
       $('dl').append(dt,dd)
     }
     $('.upnext').textContent=i===n-1?'จบการประชุม Q2  ·  พร้อมทบทวนคำคาด':'ผู้พูดถัดไป  →  '+roles[turns[i+1].role]
+    if(data.pending){
+      $('.upnext').textContent=data.pending==='ready'?'กดเริ่มประชุมเพื่อเรียกโมเดล':'กำลังประชุม · ตอบแล้ว '+(n-1)+' ครั้ง'
+      $('.play').disabled=true
+      $('.controls').style.display='none'
+    }
     $('.prev').disabled=i===0
     $('.next').disabled=i===n-1
     $('.play').innerHTML=timer?icon('pause')+'หยุดชั่วคราว':i===n-1?icon('reset')+'เริ่มใหม่':icon('play')+'เล่นอัตโนมัติ'

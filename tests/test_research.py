@@ -99,6 +99,7 @@ def test_reveal_only_on_request(tmp_path, monkeypatch):
     app = AppTest.from_file(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
     ).run()
+    app.segmented_control[0].set_value("ซ้อมสอน").run()
     app.toggle[0].set_value(True).run()
     assert not app.exception and not app.metric
     app.button[-1].click().run()

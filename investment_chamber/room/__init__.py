@@ -57,7 +57,9 @@ def narrative(event):
         else:
             notes.append(("สูงกว่าคาด", f"{out['eps_surprise_pct']:+.2f}%"))
     if kind == "RiskOut":
-        title = "ขอตรวจเพิ่ม" if out["stance"] == "challenge" else "เห็นด้วยกับข้อเสนอ"
+        title = {"challenge": "ขอตรวจเพิ่ม", "need_data": "ขอหลักฐานเพิ่ม", "agree": "เห็นด้วยกับข้อเสนอ"}[
+            out["stance"]
+        ]
     for key, label in [
         ("thesis", "เหตุผล"),
         ("open_question", "คำถามถึง Risk"),
@@ -112,3 +114,45 @@ def preview(log):
     <style>body{{margin:0;background:#edf1f7;padding:clamp(8px,3vw,50px)}}main{{max-width:1300px;margin:auto}}{CSS}</style>
     <main>{HTML}</main><script>{script}
     mount({{parentElement:document,data:{data}}})</script></html>"""
+
+
+def show_group(log, key, pending=None, *, waiting=False):
+    """Render only messages emitted so far. There is no precomputed live transcript."""
+    data = payload(log)
+    data["group"] = True
+    for event, turn in zip(log, data["turns"], strict=True):
+        turn.update(
+            model=event["model"],
+            seconds=round(sum(a["seconds"] for a in event["attempts"]), 1),
+            details=event,
+        )
+        if event["role"] != "equity":
+            turn["notes"].insert(0, ("คำถามจาก Qwen4", event["point"]))
+        if event["output_type"] == "Agenda":
+            order = event["draft"]["order"].split("-")
+            turn["notes"].append(("ลำดับที่ประธานเลือก", " → ".join(ROLES[k] for k in order)))
+        if "research" in event:
+            report = event["research"]["report"]
+            turn["speech"] = report["speech"]
+            turn["notes"] += [
+                ("ด้านบวก", report["bull_case"]),
+                ("ความเสี่ยง", report["bear_case"]),
+                ("คำคาด", report["thesis"]),
+            ]
+    if pending:
+        last = log[-1] if log else None
+        previous = narrative(last) if last else None
+        data["turns"].append(
+            {
+                "role": pending,
+                "title": "รอเปิดประชุม" if waiting else "กำลังวิเคราะห์",
+                "claim": "กำไรต่อหุ้น NVIDIA สูงกว่าคาดเพราะอะไร และหลักฐานเพียงพอหรือยัง?"
+                if not last
+                else f"{ROLES[last['role']]} · {previous[1]}",
+                "notes": [] if not last else [("ข้อความจากรอบก่อน", last["point"])],
+                "pending": True,
+            }
+        )
+        data["pending"] = "ready" if waiting else "busy"
+    data["focus"] = {"id": key, "index": len(data["turns"]) - 1}
+    player(data=data, key=key, width="stretch", height="content")

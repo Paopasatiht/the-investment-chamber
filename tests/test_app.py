@@ -7,6 +7,7 @@ def test_replay():
     app = AppTest.from_file(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15
     ).run()
+    app.segmented_control[0].set_value("ซ้อมสอน").run()
     for index, steps in enumerate([10, 8]):
         app.radio[0].set_value(app.radio[0].options[index]).run()
         app.button[0].click().run()

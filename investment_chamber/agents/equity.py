@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import time
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -87,7 +88,9 @@ def render(d: EquityDraft) -> EquityOut:
     )
 
 
-async def analyze(agent, q, facts, *, committee=False) -> EquitySuccess | EquityBlocked:
+async def analyze(
+    agent, q, facts, *, committee=False, discussion=None
+) -> EquitySuccess | EquityBlocked:
     schema = EquityDraft
     if committee:
         if q != "Q2":
@@ -98,6 +101,7 @@ async def analyze(agent, q, facts, *, committee=False) -> EquitySuccess | Equity
     eps_delta = Decimal(str(values["eps_non_gaap"])) - Decimal(str(values["adjusted_eps_estimate"]))
     prompt = json.dumps(
         {
+            **({"discussion": discussion} if discussion else {}),
             "quarter": q,
             "facts": values,
             "calculator": {
@@ -146,9 +150,9 @@ async def analyze(agent, q, facts, *, committee=False) -> EquitySuccess | Equity
     return EquityBlocked(attempts=history)
 
 
-async def run(q, *, committee=False):
+@asynccontextmanager
+async def local_client():
     import httpx
-    from agent_framework import Agent
     from agent_framework.openai import OpenAIChatCompletionClient
     from openai import AsyncOpenAI
 
@@ -164,7 +168,6 @@ async def run(q, *, committee=False):
         or u.fragment
     ):
         raise ValueError("Expected a local MLX endpoint at http://127.0.0.1:PORT/v1")
-    facts = inputs(q)
     async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=120) as http:
         health = await http.get(base[:-3] + "/health")
         health.raise_for_status()
@@ -178,6 +181,14 @@ async def run(q, *, committee=False):
             raise RuntimeError("Expected local Qwen checkpoint is not ready.")
         sdk = AsyncOpenAI(api_key="local", base_url=base, http_client=http, max_retries=0)
         client = OpenAIChatCompletionClient(model=model, async_client=sdk)
+        yield client, Path(model).name
+
+
+async def run(q, *, committee=False):
+    from agent_framework import Agent
+
+    facts = inputs(q)
+    async with local_client() as (client, model):
         instructions = (Path(__file__).resolve().parents[1] / "prompts/equity.md").read_text(
             encoding="utf8"
         )
