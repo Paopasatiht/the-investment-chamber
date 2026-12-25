@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import Field, ValidationError
 
-from investment_chamber.agents.equity import local_client
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.contracts import Message
 
 
@@ -47,7 +47,7 @@ async def assess(dialogue):
             },
         },
     }
-    async with local_client() as (client, _):
+    async with model_client() as (client, _):
         chair = Agent(client=client, name="chair", instructions=INSTRUCTIONS)
         prompt = json.dumps(dialogue, ensure_ascii=False)
         for _ in range(2):

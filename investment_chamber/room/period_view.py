@@ -11,6 +11,7 @@ import streamlit as st
 from investment_chamber.agents import ROLES
 from investment_chamber.room import conversation, data_first, journal, workspace
 from investment_chamber.room.metric_notes import show_notes
+from investment_chamber.runtime import CodexError, current_provider
 from investment_chamber.tools import filings, statements
 from investment_chamber.workflows import period_debate as debate
 from investment_chamber.workflows import periods as p
@@ -88,6 +89,14 @@ def forecast_prompt(key, *, growth=False):
     prior = f"Q{q - 1 if q > 1 else 4} FY{year - (q == 1)}"
     topic = "รายได้โตเท่าไรเมื่อเทียบกับปีก่อน และ" if growth else ""
     return f"ใช้ {prior} คาด Q{q} FY{year}", f"{symbol} {prior} {topic}คาดการณ์รายได้ไตรมาสถัดไป"
+
+
+def provider_help(exc):
+    if isinstance(exc, CodexError):
+        return str(exc)
+    if current_provider() == "local":
+        return "ตรวจ Qwen Local และ MLX ที่พอร์ต 8080"
+    return "ตรวจการเข้าสู่ระบบ ChatGPT ใน Codex CLI และโควตาที่เหลือ"
 
 
 def show_period():
@@ -415,7 +424,7 @@ def show_period():
                 except Exception as exc:  # noqa: BLE001
                     team.draw(failed=True)
                     feedback.error(
-                        f"IC Chair ยังตรวจโจทย์ไม่ได้ ({type(exc).__name__}) ตรวจ Qwen4 แล้วกดตรวจโจทย์อีกครั้ง"
+                        f"IC Chair ยังตรวจโจทย์ไม่ได้ ({type(exc).__name__}) {provider_help(exc)} แล้วกดตรวจโจทย์อีกครั้ง"
                     )
                     state.pop("chair_signature", None)
                     return
@@ -466,7 +475,7 @@ def show_period():
             ready.empty()
             team.start_thread(ready, b, src)
             try:
-                with st.spinner("Qwen4 กำลังทำงาน • รอจนบันทึกแล้วจึงเปลี่ยนแท็บ…", show_time=True):
+                with st.spinner("คณะกรรมการกำลังประชุม • รอจนบันทึกแล้วจึงเปลี่ยนแท็บ…", show_time=True):
                     log = asyncio.run(
                         p.run(
                             b,
@@ -492,7 +501,7 @@ def show_period():
                     )
                 )
                 st.error(
-                    f"หยุดที่ {where} ({type(exc).__name__}) · ยังไม่มีมติที่บันทึก ตรวจ Qwen4 พอร์ต 8080 และหลักฐานก่อนลองใหม่"
+                    f"หยุดที่ {where} ({type(exc).__name__}) · ยังไม่มีมติที่บันทึก · {provider_help(exc)}"
                 )
                 st.button("กลับไปยืนยันงวดอีกครั้ง")
                 return
@@ -536,7 +545,6 @@ def sources(src):
     )
 
 
-@st.fragment
 def reflection():
     st.subheader("Reflection · ตรวจรายได้งวดถัดไป")
     st.caption("เปิดงบจริงเมื่อกดตรวจเท่านั้น · วาระย้อนหลังเป็นแบบฝึก วันที่บันทึกไม่ใช่วันที่พยากรณ์ในอดีต")
@@ -603,9 +611,7 @@ def review_item(mid, item, contact=None, as_of=None, *, team=None):
                 except Exception as exc:  # noqa: BLE001
                     if team is not None:
                         team.draw(failed=True)
-                    st.error(
-                        str(exc) if type(exc) is ValueError else "ตรวจการเชื่อมต่อ Qwen และหลักฐาน"
-                    )
+                    st.error(str(exc) if type(exc) is ValueError else provider_help(exc))
             a, b, c = st.columns(3)
             a.metric("รายได้จริง · ล้านดอลลาร์", f"{actual['facts']['revenue']['value']:,}")
             b.metric("จริงลบคาด", f"{result['difference']:+,}")

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from investment_chamber.runtime import provider_scope
 from investment_chamber.tools import filings
 from investment_chamber.workflows import periods, rolling
 
@@ -53,7 +54,8 @@ def test_live_financials(period, first, second, tmp_path, monkeypatch):
     def meet(src):
         b = periods.Brief(key=src["key"], topics=["forecast"], question="คาดรายได้ไตรมาสถัดไป")
         lesson = rolling.memory(src)
-        log = asyncio.run(periods.run(b, source=src, lesson=lesson))
+        with provider_scope("local"):
+            log = asyncio.run(periods.run(b, source=src, lesson=lesson))
         assert all(t["model"] == "Qwen4-35B-A3B-MLX-3bit" for t in log)
         mid = rolling.save(b, src, log, lesson)
         meeting = rolling.records()[mid]

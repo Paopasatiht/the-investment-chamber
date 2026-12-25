@@ -3,17 +3,14 @@
 import argparse
 import asyncio
 import json
-import os
 import time
-from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from investment_chamber.agents import research
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.contracts import EQUITY_KEYS as KEYS
 from investment_chamber.schemas.contracts import (
     EquityBlocked,
@@ -156,45 +153,11 @@ async def analyze(
     return EquityBlocked(attempts=history)
 
 
-@asynccontextmanager
-async def local_client():
-    import httpx
-    from agent_framework.openai import OpenAIChatCompletionClient
-    from openai import AsyncOpenAI
-
-    load_dotenv(Path.cwd() / ".env")
-    base = os.getenv("TIC_MODEL_BASE_URL", "http://127.0.0.1:8080/v1").rstrip("/")
-    u = urlsplit(base)
-    if (
-        u.scheme != "http"
-        or u.hostname != "127.0.0.1"
-        or u.path != "/v1"
-        or u.username
-        or u.query
-        or u.fragment
-    ):
-        raise ValueError("Expected a local MLX endpoint at http://127.0.0.1:PORT/v1")
-    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=120) as http:
-        health = await http.get(base[:-3] + "/health")
-        health.raise_for_status()
-        h = health.json()
-        model = h.get("loaded_model")
-        if (
-            not h.get("model_ready")
-            or not model
-            or Path(model).name != os.getenv("TIC_MODEL", "Qwen4-35B-A3B-MLX-3bit")
-        ):
-            raise RuntimeError("Expected local Qwen checkpoint is not ready.")
-        sdk = AsyncOpenAI(api_key="local", base_url=base, http_client=http, max_retries=0)
-        client = OpenAIChatCompletionClient(model=model, async_client=sdk)
-        yield client, Path(model).name
-
-
 async def run(q, *, committee=False):
     from agent_framework import Agent
 
     facts = inputs(q)
-    async with local_client() as (client, model):
+    async with model_client() as (client, model):
         instructions = (Path(__file__).resolve().parents[1] / "prompts/equity.md").read_text(
             encoding="utf8"
         )

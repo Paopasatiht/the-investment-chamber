@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from investment_chamber.agents import equity
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.research import ResearchSuccess
 from investment_chamber.workflows.equity_review import load_memo, lock
 
@@ -45,7 +46,7 @@ async def forecast(log):
         e["input"]["context"] != ctx or e["input"]["context"]["quarter"] != "Q2" for e in log
     ):
         raise ValueError("Expected a completed Q2 discussion")
-    async with equity.local_client() as (client, model):
+    async with model_client() as (client, model):
         analyst = Agent(client=client, name="equity", instructions=instructions("equity"))
         memo = await equity.analyze(
             analyst,

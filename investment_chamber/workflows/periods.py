@@ -10,8 +10,9 @@ from typing import Literal
 
 from pydantic import Field, create_model, field_validator
 
-from investment_chamber.agents import ROLES, equity
+from investment_chamber.agents import ROLES
 from investment_chamber.agents.closing import ask
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.contracts import Message, Text
 from investment_chamber.tools import filings, statements
 from investment_chamber.workflows import period_debate as debate
@@ -323,7 +324,7 @@ class Vote(Finding):
 async def intake(brief):
     from agent_framework import Agent
 
-    async with equity.local_client() as (client, _):
+    async with model_client() as (client, _):
         chair = Agent(client=client, name="chair", instructions=debate.INTAKE)
         return await debate.open_agenda(
             ask, chair, brief, next_key(brief.key) if "forecast" in brief.topics else None
@@ -672,7 +673,7 @@ async def run(
 ):
     from agent_framework import Agent
 
-    async with equity.local_client() as (client, model):
+    async with model_client() as (client, model):
         if agenda is None:
             chair = Agent(client=client, name="chair", instructions=debate.INTAKE)
             agenda = await debate.open_agenda(

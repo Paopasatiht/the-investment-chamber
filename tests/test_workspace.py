@@ -111,3 +111,69 @@ def test_missing_source_offers_forecast_without_running(tmp_path, monkeypatch):
     assert not app.warning and not (tmp_path / "runs/rolling.db").exists()
     _, q = view.forecast_prompt("AAPL-FY2027-Q1")
     assert workspace.p.resolve(q, online=True).key == "AAPL-FY2026-Q4"
+
+
+def test_provider_switch_requires_new_agenda(tmp_path, monkeypatch, chair_agenda):
+    from investment_chamber.room import journal
+    from investment_chamber.runtime import current_provider
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TIC_SEC_EMAIL", raising=False)
+    monkeypatch.delenv("TIC_PROVIDER", raising=False)
+    calls = []
+    prepare = workspace.p.intake
+
+    async def intake(brief):
+        calls.append(current_provider())
+        return await prepare(brief)
+
+    monkeypatch.setattr(workspace.p, "intake", intake)
+    path = str(Path(__file__).resolve().parents[1] / "app.py")
+    app = AppTest.from_file(path, default_timeout=15).run()
+    assert app.radio(key="committee_provider").value == "chatgpt"
+    assert any("โควตา" in c.value and "Codex CLI" in c.value for c in app.caption)
+    app.button(key="period_example_2").click().run()
+    draft = app.text_input(key="period_query").value
+    assert not calls
+    app.button(key="check_brief").click().run()
+    assert calls == ["chatgpt"]
+    app.radio(key="committee_provider").set_value("local").run()
+    assert not app.exception and calls == ["chatgpt"]
+    assert app.text_input(key="period_query").value == draft
+    assert "chair_agenda" not in app.session_state
+    assert not any("ยืนยันงวด" in x.label for x in app.button)
+    app.button(key="check_brief").click().run()
+    assert calls == ["chatgpt", "local"]
+    visits = []
+    monkeypatch.setattr(journal, "show_journal", lambda: visits.append(current_provider()))
+    app.session_state["main_navigation"] = "Investment Journal"
+    app.run()
+    assert visits == ["local"]
+    app.radio(key="committee_provider").set_value("chatgpt").run()
+    assert not app.exception and calls == ["chatgpt", "local"]
+    assert visits == ["local", "chatgpt"]
+    monkeypatch.setenv("TIC_PROVIDER", "local")
+    other = AppTest.from_file(path, default_timeout=15).run()
+    assert other.radio(key="committee_provider").value == "local"
+
+
+def test_intake_displays_only_safe_provider_errors(tmp_path, monkeypatch):
+    from investment_chamber.runtime import CodexError
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TIC_SEC_EMAIL", raising=False)
+    monkeypatch.setenv("TIC_PROVIDER", "chatgpt")
+    errors = iter([CodexError("ไม่พบ Codex CLI"), RuntimeError("private prompt")])
+
+    async def fail(brief):
+        raise next(errors)
+
+    monkeypatch.setattr(workspace.p, "intake", fail)
+    path = str(Path(__file__).resolve().parents[1] / "app.py")
+    app = AppTest.from_file(path, default_timeout=15).run()
+    app.button(key="period_example_2").click().run()
+    app.button(key="check_brief").click().run()
+    assert "ไม่พบ Codex CLI" in app.error[0].value
+    app.button(key="check_brief").click().run()
+    assert "private prompt" not in app.error[0].value
+    assert "ChatGPT" in app.error[0].value

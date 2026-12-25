@@ -8,8 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from investment_chamber.agents import ROLES, equity
+from investment_chamber.agents import ROLES
 from investment_chamber.agents.closing import ask
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.contracts import Message
 from investment_chamber.tools.packet import read
 from investment_chamber.workflows.equity_review import load_memo
@@ -277,7 +278,7 @@ def instructions(role):
 async def run(log, update=lambda *_: None):
     from agent_framework import Agent
 
-    async with equity.local_client() as (client, model):
+    async with model_client() as (client, model):
         team = Team(log, model, update)
         agents = {
             role: Agent(

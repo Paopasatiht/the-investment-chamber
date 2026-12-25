@@ -133,18 +133,21 @@ def chair_panel(m):
                 path = executive.path_for(inputs)
                 if not path.exists():
                     st.caption("ไม่มีบันทึกเหตุผลในวาระนี้ มติเดิมยังคงอยู่")
-                    if st.button("ให้ประธานสรุปย้อนหลังด้วยโมเดลในเครื่อง", key="draft_" + path.stem):
+                    if st.button("ให้ประธานสรุปย้อนหลังด้วยโมเดลที่เลือก", key="draft_" + path.stem):
                         import asyncio
 
-                        from investment_chamber.agents import equity
+                        from investment_chamber.runtime import CodexError, model_client
 
                         async def create():
-                            async with equity.local_client() as (client, _):
-                                await executive.retrospect(client, m)
+                            async with model_client() as (client, model):
+                                await executive.retrospect(client, m, model=model)
 
                         try:
                             with st.spinner("กำลังอ่านหลักฐานของวาระเดิม"):
                                 asyncio.run(create())
+                        except CodexError as exc:
+                            st.warning(str(exc))
+                            return
                         except Exception:  # noqa: BLE001
                             st.warning("ยังสรุปไม่ได้ ตรวจโมเดลและหลักฐานเดิมแล้วลองใหม่")
                             return
@@ -160,6 +163,8 @@ def chair_panel(m):
             origin = (
                 "เรียบเรียงจากมติและหลักฐานเดิม" if record.get("reviewed") else "สร้างโดยโมเดลจากวาระเดิม"
             )
+            if record.get("model"):
+                origin += " · " + record["model"]
             st.caption(f"สรุปย้อนหลัง · {origin} · ไม่ใช่ถ้อยคำที่ประธานบันทึกตอนลงมติ")
         else:
             st.caption("บันทึกตอนปิดประชุม · ข้อวิเคราะห์ของ AI อิงข้อมูลที่ทีมเห็นในรอบนี้")
@@ -204,6 +209,8 @@ def detail(m, rows, *, show_thread=True):
             f"รันเมื่อ {day(m['stamp'])} เวลา {m['stamp'][11:]} น. · งบเผยแพร่ {day(src['released'])}"
         )
         st.html(conversation.thread(m["brief"], src, m["turns"], finished=True, pred=pred))
+    if model := m["turns"][-1].get("model"):
+        st.caption(f"โมเดลที่ใช้ในการประชุมครั้งนี้ · {model}")
     conversation.history_questions(m["turns"])
     if m.get("group") == "ห้องประชุมหลัก" and accepted:
         from investment_chamber.room.period_view import review_item

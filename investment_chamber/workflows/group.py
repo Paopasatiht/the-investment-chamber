@@ -15,9 +15,10 @@ from agent_framework_orchestrations import (
     GroupChatResponseMessage,
 )
 
-from investment_chamber.agents import ROLES, closing, committee, equity
+from investment_chamber.agents import ROLES, closing, committee
 from investment_chamber.agents.instructions import instructions
 from investment_chamber.agents.intake import Review, assess
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.contracts import Context, Recall
 from investment_chamber.tools.packet import read
 from investment_chamber.workflows.equity_review import lock
@@ -146,7 +147,7 @@ class Meeting:
 
 async def run(review: Review, *, approved: bool, update=lambda role, log: None):
     question = review.confirm(approved=approved)
-    async with equity.local_client() as (client, model):
+    async with model_client() as (client, model):
         agents = {
             role: Agent(client=client, name=role, instructions=instructions(role)) for role in ROLES
         }

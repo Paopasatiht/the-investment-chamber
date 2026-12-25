@@ -128,7 +128,7 @@ def path_for(inputs):
     return ARCHIVE / (filings.fingerprint(inputs) + ".json")
 
 
-async def retrospect(client, row):
+async def retrospect(client, row, *, model=None):
     src = row["source"]
     if row.get("source_digest") and filings.fingerprint(src) != row["source_digest"]:
         raise ValueError("Evidence changed")
@@ -142,7 +142,7 @@ async def retrospect(client, row):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x") as handle:
         json.dump(
-            {"summary": note, "generated": datetime.now(UTC).isoformat()},
+            {"summary": note, "generated": datetime.now(UTC).isoformat(), "model": model},
             handle,
             ensure_ascii=False,
         )

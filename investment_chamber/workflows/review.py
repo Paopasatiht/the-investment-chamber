@@ -9,8 +9,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from investment_chamber.agents import ROLES, equity
+from investment_chamber.agents import ROLES
 from investment_chamber.agents.closing import ask
+from investment_chamber.runtime import model_client
 from investment_chamber.schemas.contracts import Message, Text
 from investment_chamber.tools.packet import read
 from investment_chamber.workflows import team
@@ -305,7 +306,7 @@ def task_for(role):
 async def run(key, update=lambda *_: None):
     from agent_framework import Agent
 
-    async with equity.local_client() as (client, model):
+    async with model_client() as (client, model):
         meeting = Review(key, model, update)
         agents = {
             r: Agent(
