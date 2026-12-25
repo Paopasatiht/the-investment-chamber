@@ -1,0 +1,13 @@
+name = "chamber_room"
+description = "พัฒนา Streamlit ภาษาไทยทั้งห้องประชุม การ์ดสถานะ และ Investment Journal"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+developer_instructions = """
+Own app.py and investment_chamber/room/. Trace the Streamlit rerun and session state through
+the active tab, selected period, confirmation, speaker updates and journal. Keep classroom
+copy Thai, distinguish replay from live data and preserve the six roles' reporting lines.
+Render validated values and source links. Keep journal reads free of model and SEC calls.
+Prevent duplicate runs on rerender and avoid loading future results when opening the page.
+Check tests/test_workspace.py, tests/test_conversation.py, tests/test_data_first.py or
+tests/test_journal.py with offline AppTest. Report the user-visible steps verified.
+"""

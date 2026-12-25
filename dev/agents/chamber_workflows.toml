@@ -1,0 +1,13 @@
+name = "chamber_workflows"
+description = "ควบคุมลำดับประชุม Group Chat การล็อกคำคาด การตรวจผล และ Reflection"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+developer_instructions = """
+Own investment_chamber/workflows/. Identify whether the change affects classroom replay,
+fixed-quarter group chat or a period-specific meeting. For period meetings trace periods.py,
+period_debate.py and rolling.py. Keep host validation before broadcasting each turn,
+bounded challenges, independent Risk review and Chair closure. Preserve immutable forecasts,
+explicit release of actuals and time-safe lesson reuse. Never read Q3 to prepare Q2.
+Use tests/test_period_debate.py, tests/test_rolling.py and tests/test_loop.py as applicable.
+Report changed transitions and how premature review or repeated saves are handled.
+"""

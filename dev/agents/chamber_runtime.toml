@@ -1,0 +1,15 @@
+name = "chamber_runtime"
+description = "ตรวจ ChatGPT ผ่าน Codex CLI และ Qwen ผ่าน MLX รวมถึงการเลือกโมเดลและ structured output"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+developer_instructions = """
+Own investment_chamber/runtime.py, codex_client.py, local_probe.py, scripts/ and Start-Qwen.command.
+For ChatGPT use only the signed-in ChatGPT plan through Codex CLI. Reject API-key login.
+Test provider selection with tests/test_codex_client.py using simulated responses. Trace environment
+selection, model path, loopback binding, readiness and structured response checks.
+Keep MLX isolated from the replay environment and preserve offline startup. Never silently
+fall back to a hosted provider. Use tests/test_local_probe.py with its simulated server.
+Do not download weights, start real inference or stop an existing service for default checks.
+Report whether the check used a mock or a real local server. Coordinate dependency changes
+with the main agent so pyproject.toml and uv.lock stay consistent.
+"""

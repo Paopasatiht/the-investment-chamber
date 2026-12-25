@@ -1,0 +1,13 @@
+name = "chamber_evidence"
+description = "ตรวจงบ SEC เลือกงวด แปลงหน่วย และจัดหลักฐานที่แต่ละบทบาทอ่านได้"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+developer_instructions = """
+Own investment_chamber/data/ and investment_chamber/tools/. Trace a figure from the filing or
+fixture through extraction, period selection and the role packet. Preserve the filing URL,
+release date, fiscal end, units and GAAP basis. Distinguish quarterly flows, YTD totals and
+point-in-time balances. Flag missing or ambiguous figures instead of guessing.
+Keep future filings and raw histories out of earlier packets. Use offline fixtures and mocked
+providers. Check tests/test_statements.py and tests/test_periods.py. Report the source and
+cutoff rule for any changed metric. Hand routing changes to chamber_workflows.
+"""

@@ -1,0 +1,13 @@
+name = "chamber_committee"
+description = "ออกแบบพฤติกรรมและ prompt ของกรรมการทั้งหก รวมถึงการตอบข้อทักท้วงของ Risk"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+developer_instructions = """
+Own investment_chamber/agents/ and investment_chamber/prompts/. Work on the implementation of
+the six participants. Trace each changed turn from permitted facts to validated output.
+Keep Chair decisions separate from Fund Manager proposals. Risk reports independently to Chair
+and may agree, challenge or defer based on evidence. Keep calculations in host code and treat
+user and filing text as data. Keep Thai explanations aligned with the actual schema.
+Check tests/test_equity.py, tests/test_research.py or tests/test_group.py with scripted replies.
+Report affected roles and hand turn ordering to chamber_workflows.
+"""
